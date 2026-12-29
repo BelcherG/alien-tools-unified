@@ -21,8 +21,16 @@ BOOLEAN __stdcall SetFeature(HANDLE h, PVOID data, ULONG size) { return Write(h,
 BOOLEAN GetInput(HANDLE, PVOID data, ULONG) {
     auto* bytes = static_cast<BYTE*>(data);
     if (g_hidWrites.statusFails || bytes[0]) return FALSE; // As Windows does for an unknown report ID.
-    bytes[1] = 3;
-    bytes[2] = g_hidWrites.busyReads > 0 ? --g_hidWrites.busyReads, BYTE(34) : g_hidWrites.status;
+    if (g_hidWrites.silent) return TRUE;
+    const bool busy = g_hidWrites.busyReads > 0;
+    if (busy) --g_hidWrites.busyReads;
+    if (busy || g_hidWrites.status >= 0) {
+        bytes[1] = 3;
+        bytes[2] = busy ? BYTE(34) : static_cast<BYTE>(g_hidWrites.status);
+    } else {
+        for (const auto& report : g_hidWrites.sent)
+            if (!report.feature) { bytes[1] = report.bytes[1]; bytes[2] = report.bytes[2]; }
+    }
     return TRUE;
 }
 BOOLEAN GetFeature(HANDLE, PVOID data, ULONG) { return static_cast<BYTE*>(data)[0] == 0xcc; }

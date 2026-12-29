@@ -179,7 +179,14 @@ void TestLive(const LightMap& map) {
         return !ok && !live->Error().empty() && g_hidWrites.clock - start < 5000 && OnlyAllowed();
     };
     Check(fails([] { g_hidWrites.status = 34; }) && g_hidWrites.sent.empty(), "a controller that stays busy gives an error, not a hang");
-    Check(fails([] { g_hidWrites.status = 0; }) && g_hidWrites.sent.empty(), "a crashed controller gets no commands");
+    Reset();
+    {
+        const auto live = CreateLiveLighting();
+        g_hidWrites.silent = true;
+        Check(live->Open() && live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 }) && OnlyAllowed(), "a status of all zeros before the first command is accepted");
+        const auto count = g_hidWrites.sent.size();
+        Check(!live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 }) && g_hidWrites.sent.size() == count, "a status of all zeros after a command stops the next change");
+    }
     Check(fails([] { g_hidWrites.statusFails = true; }) && g_hidWrites.sent.empty(), "a failed status query stops the change");
     Check(fails([] { g_hidWrites.failAfter = 2; }) && g_hidWrites.sent.size() == 2, "an unplugged controller stops the change");
     Reset();

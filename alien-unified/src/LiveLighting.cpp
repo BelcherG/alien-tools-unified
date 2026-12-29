@@ -33,12 +33,23 @@ struct Gate {
     ULONGLONG notBefore = 0;      // Earliest time for the next report.
     ULONGLONG busySince = 0;
     unsigned sent = 0;
+    std::wstring lastStatus;      // For the log.
 };
 thread_local Gate* g_gate = nullptr;
 
 void Fail(const wchar_t* reason) {
     if (g_gate->failure.empty())
         g_gate->failure = reason;
+}
+
+std::wstring Hex(std::span<const BYTE> bytes) { // Without the zeros at the end.
+    size_t size = bytes.size();
+    while (size > 1 && !bytes[size - 1])
+        --size;
+    std::wstring text;
+    for (const BYTE b : bytes.first(size))
+        text += std::format(L"{}{:02X}", text.empty() ? L"" : L" ", b);
+    return text;
 }
 
 BOOLEAN Send(HANDLE file, void* report, ULONG size, LightDevice kind, BOOLEAN(__stdcall* send)(HANDLE, PVOID, ULONG)) {
@@ -51,7 +62,9 @@ BOOLEAN Send(HANDLE file, void* report, ULONG size, LightDevice kind, BOOLEAN(__
     }
     if (const ULONGLONG now = GetTickCount64(); now < g_gate->notBefore)
         Sleep(static_cast<DWORD>(g_gate->notBefore - now));
-    if (!send(file, report, size)) {
+    const BOOLEAN sent = send(file, report, size);
+    Log::Info(std::format(L"{} report{}: {}", DeviceName(kind), sent ? L"" : L" not accepted", Hex(bytes)));
+    if (!sent) {
         Fail(L"the controller did not accept a command.");
         return FALSE;
     }
@@ -80,8 +93,14 @@ BOOLEAN GetInput(HANDLE file, void* report, ULONG size) {
         Fail(L"the controller did not report its status.");
         return FALSE;
     }
-    constexpr BYTE kBusy = 34, kCrashed = 0; // ALIENRGB_V4_BUSY; OpenRGB: zero only if the controller has crashed.
-    if (bytes[2] == kCrashed) {
+    if (const auto status = Hex({ bytes, size }); status != g_gate->lastStatus) {
+        g_gate->lastStatus = status;
+        Log::Info(std::format(L"{} status: {}", DeviceName(g_gate->device), status));
+    }
+    // The reply repeats the last command: 03, then the command byte. Before the first command it can be all zeros;
+    // the SDK also continues then. After a command, OpenRGB takes a zero in place of the 03 as a crashed controller.
+    constexpr BYTE kBusy = 34; // ALIENRGB_V4_BUSY
+    if (g_gate->sent && !bytes[1]) {
         Fail(L"the controller is not responding properly.");
         return FALSE;
     }

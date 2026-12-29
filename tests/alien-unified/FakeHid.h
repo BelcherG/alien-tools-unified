@@ -23,7 +23,8 @@ struct FakeHidWrites {
         std::vector<unsigned char> bytes;
     };
     std::vector<Report> sent;
-    unsigned char status = 33; // Of the chassis controller: 33 ready, 34 busy.
+    int status = -1;           // Of the chassis controller: 34 busy, -1 repeats the last command, or zeros before the first.
+    bool silent = false;       // Always reports zeros.
     int busyReads = 0;         // Report "busy" this many times first.
     bool statusFails = false;
     int failAfter = -1;        // Number of reports accepted before sending fails.

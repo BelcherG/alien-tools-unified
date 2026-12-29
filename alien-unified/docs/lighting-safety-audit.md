@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: nothing has been sent to the laptop.** Default builds do not contain the sending code (`LiveLighting=0`).
+**Status: live test in progress.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
 
 ## Result
 
@@ -82,7 +82,14 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 - **Interrupted change.** If a device fails partway, its lights may show anything until the next change or a restart.
 - **Fake devices.** They show what is sent, not how the real controllers react.
 
-## Live test plan (needs approval)
+## Live test log
+
+| Attempt | Result |
+|---|---|
+| 1, 2026-12-29: Rear Alienhead to blue | Stopped by the application before anything was sent. It treated a zero status as a crashed controller. That rule was wrong: the reply repeats the last command, so it can be zero before the first one. Now a zero counts as a crash only after a command. Every report and status is written to the log |
+| 2, 2026-12-29: Rear Alienhead to blue | Passed. The status before the first command was all zeros, as assumed. Four reports were sent, all accepted: clear, start, color for light 2, play. The user saw the Alienhead turn blue and reported no problem. Power settings and registry were unchanged |
+
+## Live test plan (approved, run in stages by the user)
 
 **Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build with `-p:LiveLighting=1` to a separate folder. Administrator rights are not needed.
 
