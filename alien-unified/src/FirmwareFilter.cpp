@@ -21,9 +21,7 @@ constexpr Operation kReadOperations[] = {
     { L"Thermal_Information", 0x03 }, // List fan, sensor and thermal mode IDs
     { L"Thermal_Information", 0x04 }, // Temperature
     { L"Thermal_Information", 0x05 }, // Fan RPM
-#if ALIENUNIFIED_LIVE_FANMAX
     { L"Thermal_Information", 0x09 }, // Maximum fan RPM
-#endif
     { L"Thermal_Information", 0x0b }, // Current thermal mode
     { L"GetFanSensors", 0x02 },       // Temperature sensor paired with a fan
 };

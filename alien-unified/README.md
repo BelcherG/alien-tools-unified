@@ -91,7 +91,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights. Add `-p:LiveCooling=0` to build without the code that changes the thermal mode. `-p:LiveFanMax=1` also reads the maximum fan speeds; it is only for the live test of that read.
+Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights. Add `-p:LiveCooling=0` to build without the code that changes the thermal mode.
 
 ## Tests
 

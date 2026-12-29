@@ -205,7 +205,7 @@ void CoolingPage::Update() {
     for (const auto& t : snapshot_.temperatures)
         temperatures += (temperatures.empty() ? L"" : L", ") + t.name + L" " + value(t.celsius, L" \u00B0C");
     for (const auto& f : snapshot_.fans)
-        fans += (fans.empty() ? L"" : L", ") + f.name + L" " + FanSpeedText(f);
+        fans += (fans.empty() ? L"" : L", ") + f.name + L": " + FanSpeedText(f);
     setText(IDC_COOLING_READINGS, L"Current mode: " + (mode ? ThermalModeName(*mode) : std::wstring(L"unknown"))
         + (!session_.Active() ? L".  Fn+F1 works while cooling control is on.\n" : keyAvailable_ ? L".  Fn+F1 turns Performance on and off.\n"
             : L".  Fn+F1 is used by another program.\n")
