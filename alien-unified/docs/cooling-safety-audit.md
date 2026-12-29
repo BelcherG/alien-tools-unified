@@ -66,8 +66,19 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 
 ## Not known
 
-- Whether the laptop keeps a mode after a restart.
-- What each mode does to fan speeds and power limits.
+- Whether the laptop keeps a mode after a restart. The application returns to the earlier mode before Windows ends, so its own restart test does not show this.
+- The CPU's power limit in each mode. Windows cannot read it without a kernel driver.
+- What each mode does to fan speeds.
+
+## Measured power
+
+Recorded by the application on this laptop up to 2026-12-29. The highest values depend on what was running, so they are not limits.
+
+| Mode | GPU limit from the NVIDIA driver | GPU, highest | CPU, highest |
+|---|---|---|---|
+| Cool | 45 W | 45 W | 77 W |
+| Balanced | 150 to 175 W | 31 W | 80 W |
+| Performance | 175 W | 147 W | 95 W |
 
 ## Live test log
 
@@ -85,7 +96,10 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | 8, 2026-12-29: final build | Fn+F1 switched Performance on for 25 seconds and back. The keyboard received nothing and Rainbow kept running. The user felt that the fans do not reach their maximum in Performance: the firmware sets their speed by temperature |
 | 9, 2026-12-29: Performance under load | At 89 °C (CPU) and 70 °C (GPU), all four fans ran, at 4688 to 6993 RPM, above the maximum that the firmware states. Cooling control turned on again by itself at startup as administrator, and as a standard user the application said why it did not |
 | 10, 2026-12-29: unplugging | From Balanced: Cool, then Balanced again after plugging in, one command each. The rear lights went off and Rainbow returned. All 59 chassis and 8 keyboard reports in the log were byte for byte as expected; the keyboard got none when the power source changed. Power settings and registry unchanged |
+| 11, 2026-12-29: restart of Windows, installed version 0.3.0 | In Balanced. The application received the end of the session and reported Balanced in 8 ms. After sign-in the scheduled task started it as administrator without a prompt, and cooling control turned on again without changing the mode. The user confirmed normal operation |
+
+Since version 0.3.0 the application always runs as administrator, so the standard user case in stage 9 no longer occurs.
 
 Closing the application in Quiet, before that mode was removed, returned to Balanced on the laptop.
 
-Not yet tested on the laptop: shutting down Windows while in Performance.
+Not yet tested on the laptop: restarting or shutting down Windows while in Performance.

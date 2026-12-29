@@ -1,10 +1,10 @@
 # Hardware safety audit: read-only monitoring
 
-Scope: every path from AlienTools Unified to the hardware in Phase 2, on an Alienware m16 R1 AMD. Based on source review, tests with fake firmware and fake USB devices, inspection of the built files, and a first live test on 2026-12-29 (see "Live test results").
+Scope: every path that AlienTools Unified uses for monitoring, on an Alienware m16 R1 AMD. Based on source review, tests with fake firmware and fake USB devices, inspection of the built files, and a first live test on 2026-12-29 (see "Live test results").
 
 ## Result
 
-- Six firmware read operations are allowed. No side effect was seen in the live test. Everything else is refused by a filter in the application.
+- Seven firmware read operations are allowed. No side effect was seen in the live test. Everything else is refused by a filter in the application.
 - Lighting controllers can be identified without sending any HID report.
 - `MonHelper`, `EventHandler`, `FXHelper`, `ConfigHandler` and `ConfigFan` are not used.
 - What the BIOS does internally during a read cannot be proven from source. See "Remaining risk".
@@ -56,7 +56,7 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 
 ## Power readings
 
-`PowerReader` runs only while the Cooling page is selected, because watching the graphics card can keep it awake. It uses no firmware calls and needs no administrator rights.
+`PowerReader` runs only while the Cooling page is selected, because watching the graphics card can keep it awake. It uses no firmware calls.
 
 | Source | Calls | Changes anything |
 |---|---|---|
@@ -75,12 +75,12 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 
 `tests/alien-unified` runs the real SDK and the real application code with fakes that record every call:
 
-- Of 3,072 method and operation pairs, exactly the six are allowed.
+- Of 3,072 method and operation pairs, exactly the seven are allowed.
 - All eight SDK setter calls, and the ACPI lighting setters, fail without reaching the firmware.
 - In a full connect and poll, and in 1,000 failed polls, the firmware receives only allowed operations.
 - Only the two vendors' devices are opened, without read or write access, and all are closed.
 
-Imports of a build with live access: no HID report function, `DeviceIoControl`, registry write, power setting or service function.
+Imports of the monitoring-only build in Phase 2, before lighting and cooling control were added: no HID report function, `DeviceIoControl`, registry write, power setting or service function.
 
 ## SDK defects worked around
 
@@ -92,8 +92,8 @@ Not changed upstream. The filter prevents each one:
 
 ## Remaining risk
 
-- **BIOS behavior.** Each read runs vendor code in the BIOS. The kernel documentation reports a firmware bug where reading a different, unused function (GPIO status) changes it. No such report is known here for the six reads, and the live test showed no change, but it was short.
-- **Administrator rights.** Windows requires them for temperatures and fans (confirmed).
+- **BIOS behavior.** Each read runs vendor code in the BIOS. The kernel documentation reports a firmware bug where reading a different, unused function (GPIO status) changes it. No such report is known here for the seven reads, and the live test showed no change, but it was short.
+- **Administrator rights.** Windows requires them for temperatures and fans (confirmed). Since version 0.3.0 the application always runs with them, so a fault in it could do more harm. The filters and separate interfaces limit what reaches the hardware.
 - **Sensor meaning.** Sensors 0x01 (CPU) and 0x06 (GPU) come from the SDK and the kernel driver. The two extra fans are named after their paired sensor; which physical fans they are is not confirmed.
 - **Slow calls.** A read may take long enough to cause brief stutter. The user noticed no problem in the live test; the call time was not measured.
 
@@ -113,7 +113,7 @@ Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
 - Maximum fan speeds, read once on 2026-12-29 in a test build, then approved by the user for normal builds: 0x32 3800, 0x33 4030, 0x35 4915 and 0x37 4536 RPM. These are the firmware's own figures; no published figures for this model were found to compare them with. **They are not the real limits.** In Performance with the CPU at 89 °C and the GPU at 70 °C, the user saw 4688, 4888, 6993 and 5635 RPM, 21 to 42% above them. The application therefore shows the highest measured speed instead, and the firmware's figure only in the diagnostic report.
 - According to the user, the laptop has five fans, one of them for the memory. The firmware lists four, so the fifth cannot be monitored through this interface.
 
-**Not tested:** heavy load, sleep and wake (skipped by the user), a run of 30 minutes or more, and comparison with another monitor. The sensor list and fan names were corrected after this test; that change has been tested with fake firmware only.
+**Not tested in these stages:** heavy load (seen later, see the maximum fan speeds above), sleep and wake (skipped by the user), a run of 30 minutes or more, and comparison with another monitor. The sensor list and fan names were corrected after this test; the corrected version has since been in normal use on the laptop.
 
 ## Live test procedure
 
@@ -124,7 +124,7 @@ Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
 1. Record the active power plan, CPU boost setting and AlienTools registry keys. Note the lighting and fan noise.
 2. Build the application. Check its imports again.
 
-**Stage A: standard user, about 1 minute.** Start the application normally. Expected: both RGB controllers are detected. Temperatures and fans probably report that administrator rights are needed. Lighting must not change.
+**Stage A: standard user, about 1 minute.** Possible only before version 0.3.0, which always requires administrator rights. Start the application normally. Expected: both RGB controllers are detected. Temperatures and fans probably report that administrator rights are needed. Lighting must not change.
 
 **Stage B: administrator, about 2 minutes.** Start it as administrator and export the report. Pass criteria:
 

@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Since then, default builds include lighting control, off until the user enables it. Once enabled, it stays on across restarts (see Last lighting). `-p:LiveLighting=0` leaves the sending code out.
+**Status: colors, brightness and effects passed the live test, and the last lighting returned after a restart of Windows.** See the test log below. Since then, default builds include lighting control, off until the user enables it. Once enabled, it stays on across restarts (see Last lighting). `-p:LiveLighting=0` leaves the sending code out.
 
 ## Result
 
@@ -27,7 +27,7 @@ At the user's request, the application applies the last lighting when it starts,
 | Keyboard | `0D62:D2B0`, SDK API v5 | 90 key lights from `devices.csv` |
 | Chassis | `187C:0551`, SDK API v4 | 0 Rear Stadium Top, 1 Rear Stadium Bottom, 2 Rear Alienhead |
 
-Chassis light 4, the power button, is not on the Lighting page. It can only show the thermal mode, if the user turns that on (see the [cooling safety audit](cooling-safety-audit.md)); this has not been tested on the laptop. The upstream file names lights 0 and 1 the other way round; the names here follow the live test.
+Chassis light 4, the power button, is not on the Lighting page. It can only show the thermal mode, if the user turns that on (see the [cooling safety audit](cooling-safety-audit.md)); this works on the laptop. The upstream file names lights 0 and 1 the other way round; the names here follow the live test.
 
 ## Commands
 
@@ -82,8 +82,8 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 
 ## Safeguards
 
-1. **Off at start.** The code that can send is created only when the user presses **Enable lighting control**. This lasts until they stop it or close the application.
-2. **Explicit changes.** Commands are sent only by **Apply color**, **Apply effect** and **Apply brightness**. Enabling, selecting, choosing a color, moving the slider, stopping and closing send nothing.
+1. **Off until enabled.** The code that can send is created only when the user presses **Enable lighting control**. This lasts until they stop it, also across restarts.
+2. **Few causes.** Commands are sent only by **Apply color**, **Apply effect** and **Apply brightness**, to apply the last lighting at startup, to show the thermal mode if the user turned that on, and to turn the rear lights off on battery and on again. Selecting, choosing a color, moving the slider, stopping and closing send nothing.
 3. **Separate interface.** Monitoring uses `HardwareReader` and another copy of the SDK that cannot send.
 4. **Pace.** Chassis commands are at least 60 ms apart, with at least 1 second after a change is shown. The rear lights and the power button are changed in one update when both have to change. OpenRGB uses the same times because the controller "doesn't like" many commands at once.
 5. **One program at a time.** Control cannot be enabled while `alienrgb-gui.exe` or `AWCC.exe` is running.
@@ -120,11 +120,12 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 9, 2026-12-29: keyboard effects | Breathing, Pulse, Morph, Side Wave and Bounce work, and speed 10 is faster than 1. Typing works. A solid color ends an effect. Effects 4 (Dual Wave) and 11 (Laser) were accepted but did not work, so they were removed. Effect 14, called Rainbow upstream, is Spectrum. All commands accepted; power settings and registry unchanged |
 | 10, 2026-12-29: brightness during effects | Passed at 37% and 100%, both devices |
 | 11, 2026-12-29: keyboard Spectrum and Rainbow | Passed with the recorded commands. Rainbow looks choppy at speeds 5 and 6, and smooth but too fast at 10; its command has no known value for smoothness. The user reports that the rainbow shown before Windows starts looks much smoother. The BIOS has no setting for it, and what produces it is unknown |
-| Restart check | Skipped by the user, not tested. From earlier shutdowns the user reports that effects are sometimes kept and sometimes not. Something sets the lighting before Windows starts, and the BIOS has no setting for it. The application must therefore not assume that lighting survives a restart |
+| 12, 2026-12-29: restart of Windows, installed version 0.3.0 | Passed. After sign-in the application applied brightness, Rainbow on both devices and the power button's color. All commands were accepted, and the user confirmed normal operation |
+| Lighting kept by the devices | Not tested. From earlier shutdowns the user reports that effects are sometimes kept and sometimes not. Something sets the lighting before Windows starts, and the BIOS has no setting for it. The application therefore does not rely on it and applies the last lighting itself |
 
 ## Live test plan (approved, run in stages by the user)
 
-**Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build to a separate folder. Administrator rights are not needed.
+**Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build to a separate folder. Administrator rights were not needed for this test; since version 0.3.0 the application always has them.
 
 | Step | Action | Expected |
 |---|---|---|

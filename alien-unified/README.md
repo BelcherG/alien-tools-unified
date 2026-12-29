@@ -2,7 +2,7 @@
 
 A single Windows application for Alienware lighting and cooling, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 4, cooling (thermal modes; the firmware runs the fans).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: version 0.3.0, [released](https://github.com/BelcherG/alien-tools-unified/releases/tag/unified-0.3.0) on 2026-12-29.** It controls lighting and thermal modes; the firmware runs the fans. At first, the application is in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop, including a restart of Windows: the application started by itself and applied the last lighting. What the lights show between power-on and sign-in is not controlled by the application.
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). The application always runs as administrator, because temperatures, fan speeds and thermal modes need it. Windows asks for permission each time you open it, but not when it starts with Windows (see below).
 
@@ -30,12 +30,12 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 
 ## Installing
 
-Run `AlienToolsUnified-Setup-<version>.exe`. Windows asks for permission once. There is nothing else to install: the application uses only what is part of Windows, plus the NVIDIA driver for graphics power.
+Download `AlienToolsUnified-Setup-<version>.exe` from the [releases](https://github.com/BelcherG/alien-tools-unified/releases) and run it. Windows asks for permission once. There is nothing else to install: the application uses only what is part of Windows, plus the NVIDIA driver for graphics power.
 
 - **Not signed:** Windows SmartScreen may warn about a downloaded copy. **More info**, then **Run anyway** continues.
 - **Only for the Alienware m16 R1 AMD.** On other models, Setup warns first. A silent installation stops there.
 - **What it adds:** `C:\Program Files\AlienTools Unified`, a Start menu shortcut and an entry under installed apps. **Start with Windows, as administrator** is optional.
-- **Updating:** run the newer Setup. It closes the running application, which returns to the earlier thermal mode, and keeps the settings.
+- **Updating:** the application does not look for new versions. Run the newer Setup. It closes the running application, which returns to the earlier thermal mode, and keeps the settings.
 - **Uninstalling:** use installed apps in Windows. It also removes the scheduled task, and asks whether to delete the settings.
 
 To build the installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`), then run this in the repository folder. The result is in `x64\installer`.
@@ -43,6 +43,8 @@ To build the installer, install Inno Setup 6 (`winget install JRSoftware.InnoSet
 ```powershell
 powershell -ExecutionPolicy Bypass -File alien-unified\installer\build-installer.ps1
 ```
+
+Before a release, raise the version in `src/version.h` and `alien-unified.rc`. Releases are tagged `unified-<version>`, because plain version tags belong to upstream.
 
 ## Notification area and startup
 
@@ -72,7 +74,7 @@ The choices are in `%LOCALAPPDATA%\AlienToolsUnified\appearance.ini`.
 
 - Starting the application or opening the Dashboard must never change fans, CPU boost, power plans or thermal profiles. It applies the last lighting only if the user turned lighting control on and has not turned it off. `--no-restore` starts without that.
 - Every other hardware change needs an explicit user action. Getters and setters stay in separate components.
-- Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
+- The only automatic changes are the ones listed below, and only while the user has that kind of control turned on. This choice persists across restarts. Anything more, such as fan curves, first needs hardware validation, safe initialization, shutdown handling and recovery.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
 - Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, to show the thermal mode if they turned that on, or for the rear lights when the power source changes. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
 - The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1, choose a mode in the notification area, or when the power source changes. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
