@@ -71,7 +71,7 @@ Both come from `Common/Common.cpp:50`, where `Blinker` converts its `LPVOID` thr
 
 - **No address is truncated.** The only caller, `BlinkNumLock(int)`, widens an `int` to pointer size to pass it by value. Converting back returns the same number.
 - **It is the only such place in the `alienrgb-gui` build.** A rebuild with C4302, C4311, C4312, C4267 and C4826 forced on in every project found no other.
-- **Related defect.** The count comes from `MonHelper::powerMode`, a `WORD`. A failed power-mode read stores -1 as 65535, which would toggle Caps Lock 131,072 times, for about 11 hours. Reaching it needs the read to fail just before a mode-change notification.
+- **Related defect, fixed.** The count came from `MonHelper::powerMode`, a `WORD`. A failed power-mode read stored -1 as 65535, which could toggle Caps Lock 131,072 times, for about 11 hours. `PowerChangeNotify` in `FanCurve.cpp` now treats such a value as unknown and does not blink. Test: `../tests/power-mode-blink`.
 
 `alien-unified` does not compile `Common.cpp`. If it is needed later, use `static_cast<int>(reinterpret_cast<INT_PTR>(lparam))` and limit the count.
 

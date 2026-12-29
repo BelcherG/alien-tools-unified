@@ -464,12 +464,16 @@ void FanUIEvent(NMLISTVIEW* lParam, HWND fanList, HWND tempList) {
 }
 
 void PowerChangeNotify(bool needBlink, HWND power_list) {
+    // A failed BIOS read leaves -1 (65535) in powerMode until the polling thread corrects it.
+    // Take one copy and treat it as unknown, or Caps Lock would blink for hours.
+    WORD current = mon->powerMode;
+    int mode = current > mon->powerSize ? -1 : current; // powerSize is G-mode
     if (power_list)
-        ComboBox_SetCurSel(power_list, mon->powerMode);
+        ComboBox_SetCurSel(power_list, mode);
     ShowNotification((NOTIFYICONDATA*)fan_conf->niData, "Power mode switched!", "New power mode - " + 
-        fan_conf->GetPowerName(&mon->acpi->powers, mon->powerMode));
-    if (needBlink)
-        BlinkNumLock(mon->powerMode);
+        fan_conf->GetPowerName(&mon->acpi->powers, mode));
+    if (needBlink && mode >= 0)
+        BlinkNumLock(mode);
 }
 
 void AlterGMode(bool needBlink, HWND power_list) {
