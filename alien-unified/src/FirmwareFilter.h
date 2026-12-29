@@ -9,6 +9,11 @@
 
 #include "HardwareReader.h"
 
+// Set by the project file. 0 refuses the read of the maximum fan speeds.
+#ifndef ALIENUNIFIED_LIVE_FANMAX
+#define ALIENUNIFIED_LIVE_FANMAX 0
+#endif
+
 // True only for firmware operations known to read. args is the packed argument: operation, then two parameters.
 // Every other operation, known or not, is refused.
 bool IsReadOnlyFirmwareCall(std::wstring_view method, DWORD args);

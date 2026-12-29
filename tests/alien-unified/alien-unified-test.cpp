@@ -65,8 +65,8 @@ void TestAllowList() {
             extraRefused &= !IsReadOnlyFirmwareCall(method, operation | 0x010100) && !IsReadOnlyFirmwareCall(method, operation | 0x01000100);
         }
     const set<pair<wstring, int>> expected = { { L"Thermal_Information", 2 }, { L"Thermal_Information", 3 }, { L"Thermal_Information", 4 },
-        { L"Thermal_Information", 5 }, { L"Thermal_Information", 11 }, { L"GetFanSensors", 2 } };
-    Check(allowed == expected, "exactly six of 3,072 method and operation pairs are allowed");
+        { L"Thermal_Information", 5 }, { L"Thermal_Information", 9 }, { L"Thermal_Information", 11 }, { L"GetFanSensors", 2 } };
+    Check(allowed == expected, "exactly seven of 3,072 method and operation pairs are allowed");
     Check(extraRefused, "calls with extra parameters are refused");
 }
 
@@ -110,6 +110,10 @@ void TestLiveReader() {
     Check(s.temperatures.size() == 2 && s.temperatures[0].celsius == 61 && s.temperatures[1].celsius == 52, "temperatures are read");
     Check(s.fans.size() == 4 && s.fans[2].name == L"CPU fan 2" && s.fans[2].rpm == 0 && s.fans[3].name == L"GPU fan 2" && s.fans[0].name == L"CPU fan" && s.fans[0].rpm == 2300 && s.fans[1].name == L"GPU fan" && s.fans[1].rpm == 2100,
         "fan speeds are read and named");
+    Check(s.fans[0].maxRpm == 5300 && s.fans[1].maxRpm == 5100 && !s.fans[2].maxRpm && FanSpeedText(s.fans[0]) == L"2300 of 5300 RPM" && FanSpeedText(s.fans[2]) == L"0 RPM",
+        "maximum fan speeds are read, and left out if the firmware gives none");
+    Check(count_if(g_firmware.calls.begin(), g_firmware.calls.end(), [](const auto& c) { return c.method == L"Thermal_Information" && (c.args & 0xff) == 9; }) == 4,
+        "each maximum is read once");
     Check(s.thermalMode == 0xa0 && s.thermalModes == vector<int>({ 0, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 }), "thermal modes are read");
     Check(OnlyReads(), "the firmware receives read operations only");
     Check(s.firmware.allowed == g_firmware.calls.size(), "every call is counted");

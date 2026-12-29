@@ -128,6 +128,7 @@ int Respond(const std::wstring& method, DWORD args) {
     switch (operation) {
     case 0x04: return first == 1 ? 61 : 52;
     case 0x05: return first == 0x32 ? 2300 : first == 0x33 ? 2100 : 0;
+    case 0x09: return first == 0x32 ? 5300 : first == 0x33 ? 5100 : 0;
     case 0x0b: return g_firmware.failModeReadsAfter < 0 || g_firmware.failModeReadsAfter-- > 0 ? g_firmware.mode : (g_firmware.failModeReadsAfter = 0, -1);
     default: return 0;
     }

@@ -35,6 +35,10 @@ Tile FanTile(const HardwareSnapshot& s, const wchar_t* name) {
 
 } // namespace
 
+std::wstring FanSpeedText(const FanSensor& fan) {
+    return fan.maxRpm ? std::format(L"{} of {} RPM", fan.rpm ? std::to_wstring(*fan.rpm) : L"--", *fan.maxRpm) : Value(fan.rpm, L" RPM");
+}
+
 std::wstring StatusText(MonitorStatus status) {
     switch (status) {
     case MonitorStatus::Disabled: return L"Off. Hardware access is not enabled in this build.";
@@ -123,7 +127,7 @@ std::wstring BuildReport(const HardwareSnapshot& s, bool lightingControl, bool c
 
     section(L"FAN SENSORS (WMI)");
     for (const auto& f : s.fans)
-        line(std::format(L"  0x{:02X}  {}  {}  paired sensor 0x{:02X}", f.id, f.name, Value(f.rpm, L" RPM"), f.temperatureSensorId));
+        line(std::format(L"  0x{:02X}  {}  {}  paired sensor 0x{:02X}", f.id, f.name, FanSpeedText(f), f.temperatureSensorId));
     if (s.fans.empty())
         line(L"  None available");
 

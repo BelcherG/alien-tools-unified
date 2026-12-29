@@ -166,8 +166,15 @@ private:
             const auto taken = [&](const FanSensor& f) { return f.name == name; };
             for (int n = 2; std::any_of(s.fans.begin(), s.fans.end(), taken); ++n)
                 name = std::format(L"{} {}", base, n);
-            s.fans.push_back({ fan.id, fan.type, name, {} });
+            s.fans.push_back({ fan.id, fan.type, name, {}, {} });
         }
+#if ALIENUNIFIED_LIVE_FANMAX
+        for (size_t i = 0; i < s.fans.size(); ++i) {
+            const int value = control_->GetMaxRPM(static_cast<int>(i));
+            s.fans[i].maxRpm = Valid(value, 1);
+            Log::Info(std::format(L"Maximum speed of {} (0x{:02X}): the firmware answers {}.", s.fans[i].name, s.fans[i].id, value));
+        }
+#endif
         for (const BYTE mode : control_->powers)
             s.thermalModes.push_back(mode);
     }

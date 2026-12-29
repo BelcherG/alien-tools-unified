@@ -30,6 +30,7 @@ struct FanSensor {
     int temperatureSensorId = 0; // Sensor the firmware pairs with this fan.
     std::wstring name;
     std::optional<int> rpm;
+    std::optional<int> maxRpm; // As the firmware states it; read once.
 };
 
 struct RgbController {

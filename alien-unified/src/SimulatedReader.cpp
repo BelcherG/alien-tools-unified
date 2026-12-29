@@ -34,8 +34,8 @@ public:
             return;
         }
         s.temperatures = { { 1, L"CPU", {} }, { 6, L"GPU", {} } };
-        s.fans = { { 0x32, 1, L"CPU fan", {} }, { 0x33, 6, L"GPU fan", {} },
-            { 0x35, 1, L"CPU fan 2", {} }, { 0x37, 6, L"GPU fan 2", {} } }; // As listed by an m16 R1 AMD.
+        s.fans = { { 0x32, 1, L"CPU fan", {}, 5200 }, { 0x33, 6, L"GPU fan", {}, 5000 },
+            { 0x35, 1, L"CPU fan 2", {}, {} }, { 0x37, 6, L"GPU fan 2", {}, {} } }; // As listed by an m16 R1 AMD.
         s.thermalModes = { 0x00, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
         s.status = MonitorStatus::Monitoring;
     }

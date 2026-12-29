@@ -38,8 +38,9 @@ The computer model comes from `GetSystemFirmwareTable`, which returns the copy o
 | `Thermal_Information` | 0x04 | Temperature | Every poll, per sensor |
 | `Thermal_Information` | 0x05 | Fan RPM | Every poll, per fan |
 | `Thermal_Information` | 0x0B | Current thermal mode | Every poll |
+| `Thermal_Information` | 0x09 | Maximum fan RPM | Once per fan, only in builds with `-p:LiveFanMax=1`; refused in normal builds until the user approves it after its live test |
 
-The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) independently describes all six as reads. The [kernel driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/dell/alienware-wmi-wmax.c) uses this interface for temperatures, fans and thermal modes, and lists "Alienware m16 R1 AMD" by name.
+The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) independently describes all seven as reads. The [kernel driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/dell/alienware-wmi-wmax.c) uses this interface for temperatures, fans and thermal modes, and lists "Alienware m16 R1 AMD" by name.
 
 ### Refused
 
@@ -56,7 +57,7 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 ## Safeguards
 
 1. **Interface.** The window receives plain data (`HardwareSnapshot`). `HardwareReader` has only `Connect` and `Poll`. The SDK object is private to `LiveReader.cpp`.
-2. **Firmware filter.** `FirmwareFilter` sits between the SDK and WMI. It passes the six operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
+2. **Firmware filter.** `FirmwareFilter` sits between the SDK and WMI. It passes the operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
 3. **HID.** `RgbDetection.cpp` compiles the SDK with every sending function and registry write replaced by a function that fails.
 4. **Build switch.** Since the live test was accepted, default builds include read-only hardware access. `-p:LiveHardware=0` leaves it out.
 5. **Failure handling.** Failed or implausible readings show as `--`, never as old values. After three failed polls in a row, polling slows from 2 to 30 seconds.
