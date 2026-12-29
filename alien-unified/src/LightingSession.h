@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "LightingController.h"
 
@@ -13,8 +14,10 @@ struct LightingState {
     Status status = Status::Off;
     std::wstring message;
     bool available[kLightDeviceCount]{};
-    std::map<BYTE, LightEffectType> zoneEffects; // Chassis zones with an effect from this session.
-    std::optional<LightEffectType> keyboardEffect;
+    std::map<BYTE, LightEffect> zoneEffects; // Chassis zones with an effect from this session.
+    std::optional<LightEffect> keyboardEffect;
+    std::optional<int> brightness;
+    bool applied = false; // The last command, or all first commands, succeeded.
     std::map<LightKey, LightColor> colors; // Applied in this session. Lights not listed are unknown: they cannot be read.
 };
 
@@ -33,8 +36,9 @@ public:
     LightingSession(const LightingSession&) = delete;
     LightingSession& operator=(const LightingSession&) = delete;
 
-    // Opens the controllers; changes no lights. Posts message to window after every change of state.
-    bool Start(std::function<std::unique_ptr<LightingController>()> create, HWND window, UINT message);
+    // Opens the controllers, then runs the first commands, if any. Otherwise it changes no lights.
+    // Posts message to window after every change of state.
+    bool Start(std::function<std::unique_ptr<LightingController>()> create, HWND window, UINT message, std::vector<LightingCommand> first = {});
     void Stop(); // Lights keep their colors. Waits a few seconds at most; commands not started are dropped.
     bool Active() const { return thread_ != nullptr; }
 

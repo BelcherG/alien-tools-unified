@@ -1,7 +1,8 @@
 // AlienTools Unified. Read-only monitoring, and lighting and cooling control that the user turns on.
 //
 // It must not write to fan speeds, power settings or the registry, and must not change lighting or the thermal mode
-// unless the user turned that on. Hardware is reached only through HardwareReader, LightingController and ThermalController. Do not add engine classes here without
+// unless the user turned that on. Lighting control stays on across restarts and then applies the last lighting at
+// startup; cooling control does not. Hardware is reached only through HardwareReader, LightingController and ThermalController. Do not add engine classes here without
 // checking their constructors: MonHelper and EventHandler apply settings when created.
 // See the safety audits in docs.
 
@@ -38,6 +39,18 @@ std::optional<Simulation> SimulationFromCommandLine() {
     return result;
 }
 
+// --no-restore starts without applying the last lighting. The saved settings stay.
+bool RestoreLighting() {
+    bool restore = true;
+    int count = 0;
+    if (wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count)) {
+        for (int i = 1; i < count; ++i)
+            restore &= std::wstring_view(arguments[i]) != L"--no-restore";
+        LocalFree(arguments);
+    }
+    return restore;
+}
+
 // "Restart as administrator" starts this copy with --wait-for=<process ID>, so the old copy can close first.
 void WaitForPreviousCopy() {
     int count = 0;
@@ -57,7 +70,7 @@ int Run(HINSTANCE instance, int showCommand) {
     const INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&controls);
 
-    ShellWindow shell(SimulationFromCommandLine());
+    ShellWindow shell(SimulationFromCommandLine(), RestoreLighting());
     if (!shell.Create(instance, showCommand)) {
         MessageBoxW(nullptr, L"AlienTools Unified could not start. See the diagnostic log for details.",
             L"AlienTools Unified", MB_OK | MB_ICONERROR);
@@ -94,7 +107,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ LPWSTR, 
         return 0;
     }
 
-    Log::Info(L"AlienTools Unified " ALIENUNIFIED_VERSION_TEXT L" started in Monitor Only mode.");
+    Log::Info(L"AlienTools Unified " ALIENUNIFIED_VERSION_TEXT L" started.");
     const int result = Run(instance, showCommand);
     Log::Info(std::format(L"Exiting with code {}.", result));
     Log::Close();

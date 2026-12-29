@@ -156,6 +156,12 @@ void CoolingPage::Layout() {
 
 bool CoolingPage::ShowModeOnLights() const { return Button_GetCheck(Item(IDC_COOLING_LIGHTS)) == BST_CHECKED; }
 
+void CoolingPage::SetShowModeOnLights(bool on) {
+    if (actions_.create)
+        Button_SetCheck(Item(IDC_COOLING_LIGHTS), on ? BST_CHECKED : BST_UNCHECKED);
+    Update();
+}
+
 std::optional<int> CoolingPage::DisplayedMode() const {
     const ThermalState state = session_.State();
     if (state.status != ThermalState::Status::Off && state.gModeOn == true)
@@ -218,7 +224,7 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_KEEP), actions_.create != nullptr);
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
-        + L"Needs lighting control. F1 turns white only after you apply a color to it on the Lighting page, so that it can return to that color.");
+        + L"Needs lighting control. F1 then returns to its last color, so apply one to it on the Lighting page first.");
     EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
 }
 

@@ -1,5 +1,6 @@
 #include "LightingSession.h"
 
+#include <algorithm>
 #include <exception>
 #include <format>
 #include <mutex>
@@ -11,6 +12,7 @@ struct LightingSession::Shared {
     std::function<std::unique_ptr<LightingController>()> create;
     HWND window = nullptr;
     UINT message = 0;
+    std::vector<LightingCommand> first;
     HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE work = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
@@ -88,10 +90,10 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
             if (ok) {
                 ForgetLights(state, device, ids);
                 if (device == LightDevice::Keyboard)
-                    state.keyboardEffect = command.effect->type;
+                    state.keyboardEffect = command.effect;
                 else
                     for (const BYTE id : ids)
-                        state.zoneEffects[id] = command.effect->type;
+                        state.zoneEffects[id] = *command.effect;
             }
             note(device, ok);
         }
@@ -111,9 +113,12 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
         if (command.brightness && controller.Available(device)) {
             const bool ok = controller.SetBrightness(device, *command.brightness);
             Log::Info(std::format(L"Lighting: brightness {}% for {}: {}.", *command.brightness, DeviceName(device), ok ? L"sent" : L"failed"));
+            if (ok)
+                state.brightness = command.brightness;
             note(device, ok);
         }
     }
+    state.applied = errors.empty();
     state.status = Status::Ready;
     state.message = !errors.empty() ? errors : changed ? L"Applied." : L"Nothing to change.";
     if (!errors.empty())
@@ -123,12 +128,13 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
 
 } // namespace
 
-bool LightingSession::Start(std::function<std::unique_ptr<LightingController>()> create, HWND window, UINT message) {
+bool LightingSession::Start(std::function<std::unique_ptr<LightingController>()> create, HWND window, UINT message, std::vector<LightingCommand> first) {
     Stop();
     shared_ = std::make_shared<Shared>();
     shared_->create = std::move(create);
     shared_->window = window;
     shared_->message = message;
+    shared_->first = std::move(first);
     shared_->state.status = Status::Working;
     shared_->state.message = L"Looking for lighting controllers...";
     auto* parameter = new std::shared_ptr<Shared>(shared_);
@@ -189,6 +195,24 @@ DWORD WINAPI LightingSession::Run(void* parameter) {
             : !state.available[static_cast<int>(LightDevice::Chassis)] ? L"Ready. The chassis controller was not found."
             : L"Ready. No light has been changed.";
         Log::Info(L"Lighting: " + state.message);
+        if (state.status == Status::Ready && !shared.first.empty()) {
+            state.status = Status::Working;
+            state.message = L"Applying your last lighting...";
+            shared.Publish(state);
+            std::wstring errors;
+            for (auto& command : shared.first) {
+                if (WaitForSingleObject(shared.stop, 0) == WAIT_OBJECT_0)
+                    return 0;
+                std::erase_if(command.lights, [&](const auto& light) { return !state.available[static_cast<int>(light.first)]; });
+                if (command.lights.empty() && !command.brightness)
+                    continue; // Only for a device that is missing.
+                Execute(command, *controller, state);
+                if (!state.applied && errors.empty())
+                    errors = state.message;
+            }
+            state.applied = errors.empty();
+            state.message = errors.empty() ? L"Your last lighting was applied." : errors;
+        }
         shared.Publish(state);
 
         const HANDLE events[] = { shared.stop, shared.work };

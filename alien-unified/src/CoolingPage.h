@@ -35,6 +35,7 @@ public:
     void SetSnapshot(const HardwareSnapshot& snapshot);
     bool ControlActive() const { return session_.Active(); }
     bool ShowModeOnLights() const;
+    void SetShowModeOnLights(bool on); // Restores the saved choice. Ignored if this build has no cooling control.
     std::optional<int> DisplayedMode() const; // Includes G-Mode. Empty if unknown.
     void Stop(DWORD timeoutMs = 5000); // Returns to the earlier mode, unless the user chose to keep the new one.
 

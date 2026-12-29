@@ -20,7 +20,9 @@ constexpr UINT kStateMessage = WM_APP + 1;
 LightingPage::LightingPage(const GraphicsFactories& factories, HINSTANCE instance, Actions actions)
     : instance_(instance), actions_(std::move(actions)), map_(factories, LoadLightMap(instance)) {
     std::fill(std::begin(customColors_), std::end(customColors_), RGB(255, 255, 255));
-    for (const auto& zone : LoadLightMap(instance).zones)
+    const LightMap map = LoadLightMap(instance);
+    settings_ = LoadLighting(actions_.settingsFile, map);
+    for (const auto& zone : map.zones)
         if (zone.device == LightDevice::Keyboard && zone.name == L"F1")
             for (const BYTE light : zone.lights)
                 f1_.lights.push_back({ zone.device, light });
@@ -59,6 +61,7 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case kStateMessage:
         Update();
+        Remember();
         UpdateIndicators();
         return 0;
     case WM_CTLCOLORSTATIC:
@@ -135,7 +138,7 @@ bool LightingPage::CreateControls() {
     SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_SETPOS, TRUE, 5);
     SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
     SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPAGESIZE, 0, 10);
-    SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPOS, TRUE, 100);
+    SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPOS, TRUE, settings_.brightness.value_or(100));
     Update();
     return true;
 }
@@ -209,12 +212,14 @@ void LightingPage::Update() {
     else if (!solid && keys)
         note += L" Uses all keys.";
     else if (state.keyboardEffect)
-        note += std::format(L" Keyboard effect: {}.", EffectName(*state.keyboardEffect));
+        note += std::format(L" Keyboard effect: {}.", EffectName(state.keyboardEffect->type));
 
     setText(IDC_LIGHTING_ENABLE, session_.Active() ? L"S&top lighting control" : L"&Enable lighting control");
     EnableWindow(Item(IDC_LIGHTING_ENABLE), actions_.create != nullptr && !map_.Empty());
     setText(IDC_LIGHTING_STATUS, (session_.Active() ? state.message
-        : actions_.create ? L"Off. No light can be changed. Current colors are unknown: the lights cannot be read."
+        : !notStarted_.empty() ? L"Your last lighting was not applied. " + notStarted_
+        : actions_.create ? RestoreCommands(settings_).empty() ? L"Off. No light can be changed. Current colors are unknown: the lights cannot be read."
+                                                               : L"Off. No light can be changed. Enabling applies your last lighting."
                           : L"Preview only. This build cannot control lighting.") + L"\n" + note);
     // A focused button that becomes disabled would leave the keyboard user nowhere.
     const auto enable = [&](int id, bool on) {
@@ -243,6 +248,8 @@ void LightingPage::ToggleControl() {
     if (session_.Active()) {
         session_.Stop();
         Log::Info(L"Lighting control stopped by the user.");
+        settings_.control = false;
+        Save();
     } else {
         if (const auto reason = actions_.blocked(); !reason.empty()) {
             Log::Warning(L"Lighting control not started: " + reason);
@@ -250,14 +257,64 @@ void LightingPage::ToggleControl() {
             return;
         }
         Log::Info(L"Lighting control enabled by the user.");
-        for (auto* indicator : { &powerButton_, &f1_ }) {
-            indicator->shown.reset();
-            indicator->before.reset();
-        }
-        session_.Start(actions_.create, window_, kStateMessage);
+        settings_.control = true;
+        Save();
+        StartControl();
     }
     Update();
     actions_.controlChanged();
+}
+
+void LightingPage::StartControl() {
+    notStarted_.clear();
+    for (auto* indicator : { &powerButton_, &f1_ }) {
+        indicator->shown.reset();
+        indicator->before.reset();
+    }
+    session_.Start(actions_.create, window_, kStateMessage, RestoreCommands(settings_));
+}
+
+void LightingPage::Resume() {
+    if (!settings_.control || !actions_.create || map_.Empty())
+        return;
+    if (auto reason = actions_.blocked(); !reason.empty()) {
+        Log::Warning(L"The last lighting was not applied: " + reason);
+        notStarted_ = std::move(reason);
+    } else {
+        Log::Info(L"Lighting control was on when the application closed. Applying the last lighting.");
+        StartControl();
+        actions_.controlChanged();
+    }
+    Update();
+}
+
+void LightingPage::SetModeLights(bool on) {
+    settings_.modeLights = on;
+    Save();
+}
+
+void LightingPage::Remember() {
+    const auto state = session_.State();
+    if (state.status != LightingState::Status::Ready || !state.applied)
+        return;
+    LightingSettings next = settings_;
+    UpdateLighting(next, state);
+    // While F1 shows G-Mode, its own color is the one to remember.
+    if (!f1_.lights.empty() && f1_.shown && f1_.before) {
+        const auto found = next.colors.find(f1_.lights.front());
+        if (found != next.colors.end() && found->second == *f1_.shown)
+            for (const auto& light : f1_.lights)
+                next.colors[light] = *f1_.before;
+    }
+    if (next == settings_)
+        return;
+    settings_ = std::move(next);
+    Save();
+}
+
+void LightingPage::Save() {
+    if (!actions_.settingsFile.empty() && !SaveLighting(actions_.settingsFile, settings_))
+        Log::Warning(std::format(L"The lighting settings could not be saved ({}).", GetLastError()));
 }
 
 LightEffectType LightingPage::Effect() const {

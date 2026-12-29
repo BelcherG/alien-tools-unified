@@ -85,6 +85,7 @@
     </ClCompile>
     <ClCompile Include="src\LightingPage.cpp" />
     <ClCompile Include="src\LightingSession.cpp" />
+    <ClCompile Include="src\LightingSettings.cpp" />
     <ClCompile Include="src\LightMap.cpp" />
     <ClCompile Include="src\LightMapView.cpp" />
     <ClCompile Include="src\LiveLighting.cpp">
@@ -128,6 +129,7 @@
     <ClInclude Include="src\LightingFilter.h" />
     <ClInclude Include="src\LightingPage.h" />
     <ClInclude Include="src\LightingSession.h" />
+    <ClInclude Include="src\LightingSettings.h" />
     <ClInclude Include="src\LightMap.h" />
     <ClInclude Include="src\LightMapView.h" />
     <ClInclude Include="src\Log.h" />

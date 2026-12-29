@@ -18,6 +18,7 @@ struct LightEffect {
     LightEffectType type = LightEffectType::Solid;
     LightColor first, second;
     int speed = 5; // 1 (slow) to 10 (fast).
+    bool operator==(const LightEffect&) const = default;
 };
 const wchar_t* EffectName(LightEffectType type);
 bool EffectSupported(LightEffectType type, LightDevice device);

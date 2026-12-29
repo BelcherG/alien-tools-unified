@@ -7,7 +7,7 @@
 
 #include "FakeHid.h"
 #include "LightingFilter.h"
-#include "LightingSession.h"
+#include "LightingSettings.h"
 
 namespace {
 
@@ -309,7 +309,7 @@ void TestSession() {
         Check(state.colors.size() == 2 && state.colors.at(zone) == red && OnlyAllowed(), "applied colors are remembered");
         session.Send({ { key, zone }, {}, {}, LightEffect{ LightEffectType::Pulse, red, red, 5 } });
         state = WaitFor(session, Status::Ready);
-        Check(state.colors.empty() && state.keyboardEffect == LightEffectType::Pulse && state.zoneEffects.size() == 1, "effects replace the known colors");
+        Check(state.colors.empty() && state.keyboardEffect && state.keyboardEffect->type == LightEffectType::Pulse && state.zoneEffects.size() == 1, "effects replace the known colors");
         session.Send({ { key, zone }, red, {}, {} });
         state = WaitFor(session, Status::Ready);
         Check(state.colors.size() == 2 && !state.keyboardEffect && state.zoneEffects.empty(), "colors replace the effects");
@@ -333,6 +333,81 @@ void TestSession() {
     }
 }
 
+void TestSettings(const LightMap& map) {
+    puts("\n[last lighting]");
+    using Status = LightingState::Status;
+    const auto key = [](int id) { return LightKey{ LightDevice::Keyboard, static_cast<BYTE>(id) }; };
+    const auto zone = [](int id) { return LightKey{ LightDevice::Chassis, static_cast<BYTE>(id) }; };
+    LightingSettings saved;
+    saved.control = saved.modeLights = true;
+    saved.brightness = 40;
+    for (const int id : MapKeys(map)) saved.colors[key(id)] = { 0, 0, 255 };
+    saved.colors[key(1)] = { 1, 171, 254 };
+    saved.colors[zone(2)] = { 255, 0, 0 };
+    saved.zoneEffects[0] = saved.zoneEffects[1] = { LightEffectType::Morph, { 1, 2, 3 }, { 4, 5, 6 }, 7 };
+    const std::string text = FormatLighting(saved);
+    Check(ParseLighting(text, map) == saved, "settings survive saving and loading");
+    LightingSettings effect = saved;
+    std::erase_if(effect.colors, [](const auto& c) { return c.first.first == LightDevice::Keyboard; });
+    effect.keyboardEffect = LightEffect{ LightEffectType::Rainbow, {}, {}, 3 };
+    Check(ParseLighting(FormatLighting(effect), map) == effect, "so does a keyboard effect");
+    const std::string head = "AlienTools Unified lighting 1\n";
+    Check(ParseLighting("", map) == LightingSettings{} && ParseLighting("something else\ncontrol 1\n", map) == LightingSettings{}
+        && ParseLighting(head + "control 2\nbrightness 101\nbrightness -1\nkey 200 FF0000\nkey 0 FF00\nkey 0 -F0000\nzone 4 FF0000\nzone 256 FF0000\nzone-effect 4 1 5 000000 000000\n"
+               "zone-effect 0 7 5 000000 000000\nzone-effect 0 1 11 000000 000000\nkeyboard-effect 99 5 0 0\nkeyboard-effect 0 5 000000 000000\n\n\xff\xfe", map) == LightingSettings{},
+        "damaged or unknown entries are ignored, including the power button");
+
+    Reset();
+    {
+        LightingSession session;
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(saved));
+        const auto state = WaitFor(session, Status::Ready);
+        LightingSettings after;
+        after.control = after.modeLights = true;
+        UpdateLighting(after, state);
+        Check(state.applied && after == saved && OnlyAllowed(), "the last lighting is applied at the start, with allowed commands only");
+        Check(!g_hidWrites.sent.empty() && (g_hidWrites.sent[0].bytes[1] == 0x83 || g_hidWrites.sent[0].bytes[2] == 0x26 || g_hidWrites.sent[2].bytes[1] == 0x83), "brightness comes first");
+        Print("last lighting:");
+        session.Send({ { zone(4) }, LightColor{ 0, 255, 0 }, {}, {} });
+        LightingSettings again = after;
+        UpdateLighting(again, WaitFor(session, Status::Ready));
+        Check(again == saved, "the power button's color is not remembered");
+    }
+    Reset();
+    {
+        LightingSession session;
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(effect));
+        const auto state = WaitFor(session, Status::Ready);
+        Check(state.applied && state.keyboardEffect == effect.keyboardEffect && state.zoneEffects == effect.zoneEffects && OnlyAllowed(), "effects are applied too");
+    }
+    Reset();
+    g_hidWrites.failAfter = 3;
+    {
+        LightingSession session;
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(saved));
+        const auto state = WaitFor(session, Status::Failed);
+        Check(!state.applied && OnlyAllowed(), "a failure while applying is reported, so the settings are kept");
+    }
+    Reset();
+    g_hidDevices = { kDevices[3], kDevices[4] };
+    {
+        LightingSession session;
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(saved));
+        LightingSettings after = saved;
+        const auto state = WaitFor(session, Status::Ready);
+        UpdateLighting(after, state);
+        Check(state.applied && after == saved, "a missing device keeps its saved settings");
+    }
+    Check(RestoreCommands({}).empty(), "without saved lighting nothing is sent");
+
+    wchar_t folder[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, folder);
+    const std::wstring file = std::wstring(folder) + L"alien-unified-test-lighting.txt";
+    Check(LoadLighting(file + L".missing", map) == LightingSettings{} && SaveLighting(file, effect) && SaveLighting(file, saved) && LoadLighting(file, map) == saved
+        && !SaveLighting(L"", saved), "the file is replaced and read back");
+    DeleteFileW(file.c_str());
+}
+
 } // namespace
 
 void RunLightingTests(void (*check)(bool ok, const char* what)) {
@@ -343,4 +418,5 @@ void RunLightingTests(void (*check)(bool ok, const char* what)) {
     TestLive(map);
     TestEffects();
     TestSession();
+    TestSettings(map);
 }

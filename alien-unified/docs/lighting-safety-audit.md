@@ -2,13 +2,23 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Since then, default builds include lighting control, off until the user enables it. `-p:LiveLighting=0` leaves the sending code out.
+**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Since then, default builds include lighting control, off until the user enables it. Once enabled, it stays on across restarts (see Last lighting). `-p:LiveLighting=0` leaves the sending code out.
 
 ## Result
 
 - Colors and brightness can be set with the few commands listed below. A filter in the application refuses everything else.
 - None of the chassis commands used for color is a save command. For chassis brightness and for the keyboard, no source says whether the device keeps the value after a restart.
 - The current colors cannot be read, so the application cannot restore them.
+
+## Last lighting
+
+At the user's request, the application applies the last lighting when it starts, if lighting control was on when it closed.
+
+- Colors, effects, brightness and the mode light choice are kept in a text file, never in the devices.
+- Only changes that the devices accepted are saved. A failure keeps the earlier file.
+- When the file is read, damaged lines, unknown lights and the power button are ignored. All commands still pass the filter.
+- It is not applied while `alienrgb-gui.exe` or `AWCC.exe` is running. The Lighting page then says why.
+- Applying it again after sleep has not been built: in earlier use the lights kept their colors.
 
 ## Devices
 

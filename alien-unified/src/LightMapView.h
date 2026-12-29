@@ -41,7 +41,7 @@ private:
     bool unplacedSelected_ = false; // Keys without a position, through "All keyboard".
     size_t focus_ = 0;
     std::map<LightKey, LightColor> colors_;
-    std::map<BYTE, LightEffectType> zoneEffects_;
+    std::map<BYTE, LightEffect> zoneEffects_;
     std::function<void()> selectionChanged_;
     HWND window_ = nullptr;
     Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> target_;

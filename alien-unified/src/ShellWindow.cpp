@@ -276,6 +276,9 @@ bool ShellWindow::CreateChildren() {
         return false;
     ApplyFont();
     ShowControlStatus();
+    cooling_->SetShowModeOnLights(lighting_->ModeLights());
+    if (restoreLighting_)
+        lighting_->Resume();
     return true;
 }
 
@@ -291,6 +294,8 @@ bool ShellWindow::CreateLightingPage() {
         actions.blocked = [] { return OtherProgram({ L"alienrgb-gui.exe", L"AWCC.exe" }, L"lighting"); };
 #endif
     }
+    if (const auto& logs = Log::Directory(); !logs.empty()) // Simulated lighting must not replace the real settings.
+        actions.settingsFile = logs.substr(0, logs.find_last_of(L'\\')) + (simulation_ ? L"\\lighting-simulated.txt" : L"\\lighting.txt");
     lighting_ = std::make_unique<LightingPage>(graphics_, instance_, std::move(actions));
     return lighting_->Create(window_);
 }
@@ -300,7 +305,11 @@ bool ShellWindow::CreateCoolingPage() {
     actions.blocked = [] { return std::wstring(); };
     actions.controlChanged = [this] { ShowControlStatus(); };
     actions.restartAsAdministrator = [this] { RestartAsAdministrator(); };
-    actions.modeLightsChanged = [this] { ShowModeOnLights(); };
+    actions.modeLightsChanged = [this] {
+        if (lighting_->ModeLights() != cooling_->ShowModeOnLights())
+            lighting_->SetModeLights(cooling_->ShowModeOnLights());
+        ShowModeOnLights();
+    };
     if (simulation_) {
         actions.create = [scenario = ThermalScenario(*simulation_)] { return CreateSimulatedThermal(scenario); };
     } else {

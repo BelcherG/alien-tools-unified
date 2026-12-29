@@ -2,7 +2,7 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 4, cooling (thermal modes built, not yet tested on the laptop).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. This is needed each time the application is opened; until then nothing is sent to the lights. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: Phase 4, cooling (thermal modes built, not yet tested on the laptop).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
@@ -22,11 +22,11 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 
 ## Safety rules
 
-- Starting the application or opening the Dashboard must never change fans, CPU boost, power plans, thermal profiles or lighting.
-- Every hardware change needs an explicit user action. Getters and setters stay in separate components.
+- Starting the application or opening the Dashboard must never change fans, CPU boost, power plans or thermal profiles. It applies the last lighting only if the user turned lighting control on and has not turned it off. `--no-restore` starts without that.
+- Every other hardware change needs an explicit user action. Getters and setters stay in separate components.
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
-- Lighting changes only while the user has enabled lighting control, and only when they press an Apply button. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
+- Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, or to show the thermal mode if they turned that on. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
 - The thermal mode changes only while the user has enabled cooling control, and only when they press Apply. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
@@ -60,6 +60,7 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 | `src/LightingFilter.*` | Passes only the lighting commands that are needed |
 | `src/SimulatedLighting.cpp` | Lighting devices for testing |
 | `src/LightingSession.*` | Runs lighting control on its own thread while it is enabled |
+| `src/LightingSettings.*` | The last lighting: saving, loading and applying it again |
 | `src/LightMap.*` | Keys and chassis zones, from the upstream `devices.csv` inside the exe |
 | `src/LightMapView.*`, `src/LightingPage.*` | Lighting page |
 | `src/ThermalController.h` | The only interface that can change the thermal mode |
@@ -71,6 +72,8 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 | `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
+
+The last lighting is in `%LOCALAPPDATA%\AlienToolsUnified\lighting.txt`; deleting the file forgets it. With `--simulate`, a separate file is used.
 
 The log is `%LOCALAPPDATA%\AlienToolsUnified\logs\alien-unified.log`. At startup, a file over 1 MB is renamed to `alien-unified.log.1`.
 

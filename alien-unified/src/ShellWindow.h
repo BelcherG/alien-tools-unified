@@ -20,7 +20,8 @@ public:
     static constexpr wchar_t kClassName[] = L"AlienToolsUnified.Shell";
 
     // simulation: show made-up readings instead of using the hardware.
-    explicit ShellWindow(std::optional<Simulation> simulation) : simulation_(simulation) {}
+    // restoreLighting: apply the last lighting at startup, if the user left lighting control on.
+    ShellWindow(std::optional<Simulation> simulation, bool restoreLighting) : simulation_(simulation), restoreLighting_(restoreLighting) {}
     ~ShellWindow();
     ShellWindow(const ShellWindow&) = delete;
     ShellWindow& operator=(const ShellWindow&) = delete;
@@ -77,5 +78,6 @@ private:
     }
 
     std::optional<Simulation> simulation_;
+    bool restoreLighting_;
     Monitor monitor_;
 };

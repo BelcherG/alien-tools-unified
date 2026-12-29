@@ -311,7 +311,7 @@ HRESULT LightMapView::Draw() {
         std::wstring name = KeyLabel(zone.name);
         if (zone.device == LightDevice::Chassis)
             if (const auto effect = zoneEffects_.find(zone.lights.front()); effect != zoneEffects_.end())
-                name += std::format(L" ({})", EffectName(effect->second));
+                name += std::format(L" ({})", EffectName(effect->second.type));
         brush->SetColor(ToD2D(label));
         target_->DrawTextW(name.c_str(), static_cast<UINT32>(name.size()), format.Get(), r, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }

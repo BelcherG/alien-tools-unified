@@ -51,11 +51,11 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 
 ## Mode lights
 
-Off until the user turns them on, and off again at each start. They need lighting control and use the lighting filter. A color is sent only when it changes.
+Off until the user turns them on; the choice is remembered. They need lighting control and use the lighting filter. A color is sent only when it changes.
 
 - **Power button:** the color of the current mode. It goes through the chassis slot that is not saved. The SDK's own way, `SetPowerAction`, rewrites six stored blocks for every change, so it stays refused.
-- **F1:** white while G-Mode is on, then its earlier color again. Colors cannot be read, so F1 is left alone until the user has applied a color to it in the same session, and while a keyboard effect is running.
-- The power button's original color is unknown, so the application cannot restore it. After closing, it keeps the last color until the controller shows its own again. If the application is closed while G-Mode is on, F1 stays white.
+- **F1:** white while G-Mode is on, then its earlier color again. Colors cannot be read, so F1 is left alone until the user has applied a color to it once (the last lighting counts), and while a keyboard effect is running.
+- The power button's original color is unknown, so the application cannot restore it. After closing, it keeps the last color until the controller shows its own again. If the application is closed while G-Mode is on, F1 stays white until the next start.
 
 ## Not known
 
