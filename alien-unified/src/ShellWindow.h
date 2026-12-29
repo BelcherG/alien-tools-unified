@@ -10,7 +10,7 @@
 #include "LightingPage.h"
 #include "Monitor.h"
 
-enum class Page : int { Dashboard, Lighting, Cooling, Profiles, Settings, Count };
+enum class Page : int { Dashboard, Lighting, Cooling, Settings, Count };
 inline constexpr int kPageCount = static_cast<int>(Page::Count);
 
 // Main window: status banner, navigation, and one panel per page.

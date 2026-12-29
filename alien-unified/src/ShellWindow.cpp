@@ -57,7 +57,6 @@ constexpr std::array<PageInfo, kPageCount> kPages{ {
     { L"&Dashboard", L"Dashboard", L"" },
     { L"&Lighting", L"Lighting", L"Select keys or chassis zones, choose a color, then apply it." },
     { L"&Cooling", L"Cooling", L"Choose how the laptop balances noise and performance." },
-    { L"&Profiles", L"Profiles", L"Saved profiles and application-based switching will appear here." },
     { L"&Settings", L"Settings", L"Application settings and diagnostics." },
 } };
 
@@ -271,8 +270,6 @@ bool ShellWindow::CreateChildren() {
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_NAV_FIRST + i)), instance_, nullptr);
 
         std::vector<TextLine> lines{ { kPages[i].name, 24.0f, true }, { kPages[i].description, 14.0f, false } };
-        if (static_cast<Page>(i) == Page::Profiles)
-            lines.push_back({ L"Not available yet.", 14.0f, false });
         panels_[i] = std::make_unique<Canvas>(graphics_, CanvasContent{ std::move(lines) }, PanelColors());
         if (!navigation_[i] || !panels_[i]->Create(window_))
             return false;
