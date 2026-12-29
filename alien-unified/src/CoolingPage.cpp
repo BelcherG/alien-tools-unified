@@ -231,7 +231,7 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_KEEP), actions_.create != nullptr);
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
-        + L"Works while lighting control is on; turning this on enables it. F1 then returns to its last color, so apply one to it on the Lighting page first.");
+        + L"Works while lighting control is on; turning this on enables it. After Performance, F1 returns to its last color, or to the color chosen on the Lighting page.");
     EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
 }
 

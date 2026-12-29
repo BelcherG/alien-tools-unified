@@ -35,15 +35,15 @@ public:
     bool ModeLights() const { return settings_.modeLights; }
     void SetModeLights(bool on);
 
-    // Shows the thermal mode on the power button and on F1. An empty color gives the light back its earlier color, if
-    // that is known. Sends only what is new, and only while lighting control is on. F1 is changed only if its earlier
-    // color is known, so that it can return, and not while a keyboard effect from this session is running.
+    // Shows the thermal mode on the power button and on F1. An empty color gives the light back its earlier color. If
+    // that is unknown, F1 gets the color chosen on this page, and the power button stays as it is. Sends only what is
+    // new, only while lighting control is on, and nothing to F1 while a keyboard effect from this session is running.
     void ShowMode(std::optional<LightColor> powerButton, std::optional<LightColor> f1);
 
 private:
     struct Indicator {
         std::vector<LightKey> lights;
-        bool mustReturn; // Leave the light alone unless its earlier color is known.
+        bool mustReturn; // Use the chosen color if the earlier one is unknown.
         std::optional<LightColor> wanted, shown, before;
     };
     void StartControl();

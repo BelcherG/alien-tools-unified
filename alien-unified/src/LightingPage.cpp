@@ -390,7 +390,7 @@ bool LightingPage::UpdateIndicator(Indicator& indicator) {
         if (indicator.shown == indicator.wanted && (!current || current == indicator.wanted))
             return false;
         if (indicator.mustReturn && !indicator.before)
-            return false;
+            indicator.before = LightColor{ GetRValue(color_), GetGValue(color_), GetBValue(color_) };
         color = indicator.shown = indicator.wanted;
     } else {
         if (indicator.shown && current == indicator.shown)
