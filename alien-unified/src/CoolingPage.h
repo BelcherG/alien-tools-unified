@@ -12,13 +12,14 @@ struct ModeColor {
 };
 ModeColor ColorOfMode(int mode);
 
-// The Cooling page. Cooling control is off until the user turns it on here, and no mode changes until they press Apply.
-// While it is on, Fn+F1 turns Performance on and off.
+// The Cooling page. Cooling control is off until the user turns it on here, and no mode changes until they press Apply
+// or Fn+F1, which turns Performance on and off.
 class CoolingPage {
 public:
     struct Actions {
         std::function<std::unique_ptr<ThermalController>()> create; // Empty if this build cannot change the mode.
         std::function<std::wstring()> blocked;                      // Why control cannot start now, or an empty string.
+        std::function<std::wstring()> resumeBlocked;                // The same, for turning it on at startup.
         std::function<void()> controlChanged;                       // Cooling control went on or off.
         std::function<void()> restartAsAdministrator;
         std::function<void()> modeLightsChanged; // The user turned the mode lights on or off.
@@ -34,6 +35,7 @@ public:
     void Refresh() { InvalidateRect(window_, nullptr, TRUE); } // System colors changed.
     void SetSnapshot(const HardwareSnapshot& snapshot);
     bool ControlActive() const { return session_.Active(); }
+    void Resume(); // Turns control on if it was on when the application closed. Changes no mode.
     void TogglePerformance(); // Fn+F1.
     void SetKeyAvailable(bool available); // Whether Fn+F1 reaches this application.
     bool ShowModeOnLights() const;
@@ -49,6 +51,7 @@ private:
     void Update();
     void ToggleControl();
     void Apply();
+    void StartControl();
     HWND Item(int id) const { return GetDlgItem(window_, id); }
 
     HINSTANCE instance_;

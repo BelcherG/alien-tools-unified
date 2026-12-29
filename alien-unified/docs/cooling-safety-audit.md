@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AMD. Based on review of the AlienFan SDK, the Linux [kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) and driver, and tests with fake firmware.
 
-**Status: tested with simulated firmware; live test in progress (see the log below).** Default builds do not contain the code that can send one. `-p:LiveCooling=1` includes it.
+**Status: tested with simulated firmware and on the laptop (see the log below).** Normal builds include it since the user approved that on 2026-12-29. `-p:LiveCooling=0` leaves out the code that can change the mode.
 
 ## Result
 
@@ -39,7 +39,8 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 
 | Event | Behavior |
 |---|---|
-| Application starts, or a page opens | No cooling command |
+| Application starts, or a page opens | No command that changes cooling |
+| Application starts, and cooling control was on when it closed | Control turns on again, only with administrator rights. Reads only; the mode is not changed |
 | Cooling control enabled | Reads only, then every 2 seconds, so that changes by other programs are noticed |
 | Control stopped, application closed, Windows sign-out or shutdown | Returns to the mode from before, unless "Keep this mode after closing" is on. At shutdown, this is limited to 3 seconds |
 | The mode was changed by another program in the meantime | That mode is kept |
@@ -79,5 +80,6 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | 5, 2026-12-29: F1 with Rainbow | Did not turn white. The application left F1 alone while an effect was running. Changed: only F1's color was sent, without ending the effect |
 | 6, 2026-12-29: F1 over Rainbow | The keyboard animation froze. F1 was removed. The power button works as wanted |
 | 7, 2026-12-29: last lighting at startup | Brightness, Rainbow on the keyboard and the chassis, and the power button's color were applied. All commands were accepted |
+| 8, 2026-12-29: final build | Fn+F1 switched Performance on for 25 seconds and back. The keyboard received nothing and Rainbow kept running. The user felt that the fans do not reach their maximum in Performance: the firmware sets their speed by temperature |
 
-Not yet tested on the laptop: returning to the earlier mode on closing and at shutdown.
+Not yet tested on the laptop: closing the application, or shutting down, while in Performance; and turning cooling control on again at startup.

@@ -4,6 +4,7 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj_core.h>
 #include <tlhelp32.h>
 
 #include <algorithm>
@@ -26,7 +27,7 @@
 #ifndef ALIENUNIFIED_LIVE_LIGHTING
 #define ALIENUNIFIED_LIVE_LIGHTING 0
 #endif
-// 0 leaves out the code that can change the thermal mode. It stays 0 until the live cooling test is approved.
+// 0 leaves out the code that can change the thermal mode.
 #ifndef ALIENUNIFIED_LIVE_COOLING
 #define ALIENUNIFIED_LIVE_COOLING 0
 #endif
@@ -284,6 +285,8 @@ bool ShellWindow::CreateChildren() {
     cooling_->SetShowModeOnLights(lighting_->ModeLights());
     if (restoreLighting_)
         lighting_->Resume();
+    if (restoreLighting_ && lighting_->SavedCooling())
+        cooling_->Resume();
     return true;
 }
 
@@ -307,8 +310,9 @@ bool ShellWindow::CreateLightingPage() {
 
 bool ShellWindow::CreateCoolingPage() {
     CoolingPage::Actions actions;
-    actions.blocked = [] { return std::wstring(); };
+    actions.blocked = actions.resumeBlocked = [] { return std::wstring(); };
     actions.controlChanged = [this] {
+        lighting_->SaveCooling(cooling_->ControlActive()); // Not called when the application closes.
         ShowControlStatus();
         UpdatePerformanceKey();
     };
@@ -327,6 +331,9 @@ bool ShellWindow::CreateCoolingPage() {
 #if ALIENUNIFIED_LIVE_COOLING
         actions.create = [] { return CreateLiveThermal(); };
         actions.blocked = [] { return OtherProgram({ L"alienrgb-gui.exe", L"alienfan-gui.exe", L"AWCC.exe" }, L"cooling"); };
+        actions.resumeBlocked = [blocked = actions.blocked] {
+            return IsUserAnAdmin() ? blocked() : std::wstring(L"Cooling control needs administrator rights. It turns on by itself after restarting as administrator.");
+        };
 #endif
     }
     cooling_ = std::make_unique<CoolingPage>(instance_, std::move(actions));

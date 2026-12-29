@@ -2,11 +2,11 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 4, cooling (thermal modes, live test in progress).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: Phase 4, cooling (thermal modes done, fan control not yet).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
-The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because the live test is not finished. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
+The Cooling page shows the thermal mode and readings. Press **Enable cooling control** to change the mode. The application remembers that control was on and turns it on again at the next start, if it runs as administrator. It does not change the mode at startup. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
 
 | Mode | Power button |
 |---|---|
@@ -28,7 +28,7 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
 - Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, or to show the thermal mode if they turned that on. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
-- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
+- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |
@@ -91,7 +91,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights. `-p:LiveCooling=1` includes the code that changes the thermal mode; do not use it before the live cooling test is approved.
+Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights. Add `-p:LiveCooling=0` to build without the code that changes the thermal mode.
 
 ## Tests
 

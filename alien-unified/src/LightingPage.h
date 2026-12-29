@@ -34,6 +34,8 @@ public:
     void Resume(); // Turns control on and applies the last lighting, if control was on when the application closed.
     bool ModeLights() const { return settings_.modeLights; }
     void SetModeLights(bool on);
+    bool SavedCooling() const { return settings_.cooling; } // Kept in the same file.
+    void SaveCooling(bool on);
 
     // Shows a color on the power button; empty leaves it as it is. Sends only what is new, and only while lighting
     // control is on. The keyboard is not used for this: coloring one key freezes a running keyboard effect.

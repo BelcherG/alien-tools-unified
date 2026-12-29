@@ -1,10 +1,11 @@
 #pragma once
 #include "LightingSession.h"
 
-// The last lighting the user applied. Kept in a text file so that it can be applied again at the next start;
-// nothing is stored in the devices.
+// The last lighting the user applied, and which control was on. Kept in a text file so that it can be applied again
+// at the next start; nothing is stored in the devices.
 struct LightingSettings {
     bool control = false;    // The user turned lighting control on and has not turned it off.
+    bool cooling = false;    // The same for cooling control. The thermal mode itself is not saved.
     bool modeLights = false; // Show the thermal mode on the power button.
     std::optional<int> brightness;
     std::map<LightKey, LightColor> colors;

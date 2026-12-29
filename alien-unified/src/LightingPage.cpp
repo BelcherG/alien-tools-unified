@@ -290,6 +290,13 @@ void LightingPage::SetModeLights(bool on) {
     Save();
 }
 
+void LightingPage::SaveCooling(bool on) {
+    if (settings_.cooling == on)
+        return;
+    settings_.cooling = on;
+    Save();
+}
+
 void LightingPage::Remember() {
     const auto state = session_.State();
     if (state.status != LightingState::Status::Ready || !state.applied)

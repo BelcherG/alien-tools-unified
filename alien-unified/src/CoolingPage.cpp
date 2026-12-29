@@ -248,11 +248,31 @@ void CoolingPage::ToggleControl() {
             return;
         }
         Log::Info(L"Cooling control enabled by the user.");
-        lastOutcome_.clear();
-        session_.Start(actions_.create, window_, kStateMessage);
+        StartControl();
+        return;
     }
     Update();
     actions_.controlChanged();
+}
+
+void CoolingPage::StartControl() {
+    lastOutcome_.clear();
+    session_.Start(actions_.create, window_, kStateMessage);
+    Update();
+    actions_.controlChanged();
+}
+
+void CoolingPage::Resume() {
+    if (!actions_.create)
+        return;
+    if (auto reason = actions_.resumeBlocked(); !reason.empty()) {
+        Log::Warning(L"Cooling control was not turned on again: " + reason);
+        lastOutcome_ = std::move(reason);
+        Update();
+        return;
+    }
+    Log::Info(L"Cooling control was on when the application closed. Turning it on again.");
+    StartControl();
 }
 
 void CoolingPage::Stop(DWORD timeoutMs) {

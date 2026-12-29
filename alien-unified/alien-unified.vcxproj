@@ -20,8 +20,8 @@
     <LiveHardware Condition="'$(LiveHardware)'==''">1</LiveHardware>
     <!-- Lighting control, off until the user enables it in the application. -p:LiveLighting=0 builds without the code that sends to the lights. -->
     <LiveLighting Condition="'$(LiveLighting)'==''">1</LiveLighting>
-    <!-- Code that can change the thermal mode. Off until the live cooling test is approved; enable with -p:LiveCooling=1, which also needs LiveHardware=1. -->
-    <LiveCooling Condition="'$(LiveCooling)'==''">0</LiveCooling>
+    <!-- Thermal modes, off until the user enables cooling control in the application. Needs LiveHardware=1. -p:LiveCooling=0 builds without the code that changes them. -->
+    <LiveCooling Condition="'$(LiveCooling)'==''">$(LiveHardware)</LiveCooling>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">

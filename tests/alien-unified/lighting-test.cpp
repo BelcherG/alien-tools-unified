@@ -339,7 +339,7 @@ void TestSettings(const LightMap& map) {
     const auto key = [](int id) { return LightKey{ LightDevice::Keyboard, static_cast<BYTE>(id) }; };
     const auto zone = [](int id) { return LightKey{ LightDevice::Chassis, static_cast<BYTE>(id) }; };
     LightingSettings saved;
-    saved.control = saved.modeLights = true;
+    saved.control = saved.cooling = saved.modeLights = true;
     saved.brightness = 40;
     for (const int id : MapKeys(map)) saved.colors[key(id)] = { 0, 0, 255 };
     saved.colors[key(1)] = { 1, 171, 254 };
@@ -363,7 +363,7 @@ void TestSettings(const LightMap& map) {
         session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(saved));
         const auto state = WaitFor(session, Status::Ready);
         LightingSettings after;
-        after.control = after.modeLights = true;
+        after.control = after.cooling = after.modeLights = true;
         UpdateLighting(after, state);
         Check(state.applied && after == saved && OnlyAllowed(), "the last lighting is applied at the start, with allowed commands only");
         Check(!g_hidWrites.sent.empty() && (g_hidWrites.sent[0].bytes[1] == 0x83 || g_hidWrites.sent[0].bytes[2] == 0x26 || g_hidWrites.sent[2].bytes[1] == 0x83), "brightness comes first");

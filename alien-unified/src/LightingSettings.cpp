@@ -37,7 +37,7 @@ bool OnMap(const LightMap& map, LightDevice device, int light) {
 } // namespace
 
 std::string FormatLighting(const LightingSettings& settings) {
-    std::string text = std::format("{}\ncontrol {:d}\nmodelights {:d}\n", kHeader, settings.control, settings.modeLights);
+    std::string text = std::format("{}\ncontrol {:d}\ncooling {:d}\nmodelights {:d}\n", kHeader, settings.control, settings.cooling, settings.modeLights);
     if (settings.brightness)
         text += std::format("brightness {}\n", *settings.brightness);
     const auto effect = [](const LightEffect& e) { return std::format("{} {} {} {}\n", static_cast<int>(e.type), e.speed, Hex(e.first), Hex(e.second)); };
@@ -70,6 +70,8 @@ LightingSettings ParseLighting(std::string_view text, const LightMap& map) {
             continue;
         if (name == "control") {
             settings.control = number == 1;
+        } else if (name == "cooling") {
+            settings.cooling = number == 1;
         } else if (name == "modelights") {
             settings.modeLights = number == 1;
         } else if (name == "brightness") {
