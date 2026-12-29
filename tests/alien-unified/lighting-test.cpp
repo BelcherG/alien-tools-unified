@@ -74,6 +74,7 @@ void TestMap(const LightMap& map) {
         if (zone.device == LightDevice::Chassis) chassis.insert(zone.lights.begin(), zone.lights.end());
     Check(chassis == std::set<int>{ 0, 1, 2 } && find(L"Rear Alienhead").lights == Bytes{ 2 } && find(L"Power Button").lights.empty(),
         "chassis zones are 0, 1 and 2, without the power button");
+    Check(find(L"Rear Stadium Top").lights == Bytes{ 0 } && find(L"Rear Stadium Bottom").lights == Bytes{ 1 }, "stadium zones match the laptop: 0 is the top, 1 the bottom");
     bool overlap = false;
     std::set<std::pair<int, int>> cells;
     for (const auto& zone : map.zones)

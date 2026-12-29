@@ -11,8 +11,8 @@ constexpr std::string_view kSection = "Alienware m16R1";
 constexpr int kPowerButtonFlag = 1; // ALIENRGB_FLAG_POWER in the SDK.
 constexpr int kChassisLights = 3;   // 0, 1 and 2. Light 4 is the power button.
 
-// Names verified on the laptop; the upstream file calls them Tron Bottom, Tron Top and Logo.
-constexpr const wchar_t* kChassisNames[kChassisLights] = { L"Rear Stadium Bottom", L"Rear Stadium Top", L"Rear Alienhead" };
+// Names as seen on the laptop in the live test. The upstream file has 0 and 1 the other way round (Tron Bottom, Tron Top).
+constexpr const wchar_t* kChassisNames[kChassisLights] = { L"Rear Stadium Top", L"Rear Stadium Bottom", L"Rear Alienhead" };
 
 // Fields look like 'a','b'. A name can itself be a quote or a comma, so split only on the full separator.
 std::vector<std::string_view> Fields(std::string_view line) {

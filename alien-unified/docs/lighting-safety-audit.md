@@ -15,9 +15,9 @@ Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 A
 | Device | USB ID | Lights |
 |---|---|---|
 | Keyboard | `0D62:D2B0`, SDK API v5 | 90 key lights from `devices.csv` |
-| Chassis | `187C:0551`, SDK API v4 | 0 Rear Stadium Bottom, 1 Rear Stadium Top, 2 Rear Alienhead |
+| Chassis | `187C:0551`, SDK API v4 | 0 Rear Stadium Top, 1 Rear Stadium Bottom, 2 Rear Alienhead |
 
-Chassis light 4, the power button, is left out.
+Chassis light 4, the power button, is left out. The upstream file names lights 0 and 1 the other way round; the names here follow the live test.
 
 ## Commands
 
@@ -88,6 +88,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 |---|---|
 | 1, 2026-12-29: Rear Alienhead to blue | Stopped by the application before anything was sent. It treated a zero status as a crashed controller. That rule was wrong: the reply repeats the last command, so it can be zero before the first one. Now a zero counts as a crash only after a command. Every report and status is written to the log |
 | 2, 2026-12-29: Rear Alienhead to blue | Passed. The status before the first command was all zeros, as assumed. Four reports were sent, all accepted: clear, start, color for light 2, play. The user saw the Alienhead turn blue and reported no problem. Power settings and registry were unchanged |
+| 3, 2026-12-29: both stadium zones | All commands accepted, and each reached the light number it was meant for, but the names were swapped: the user saw light 1 at the bottom and light 0 at the top. Names corrected. Light 0 kept its green when light 1 was set to red afterwards |
 
 ## Live test plan (approved, run in stages by the user)
 
