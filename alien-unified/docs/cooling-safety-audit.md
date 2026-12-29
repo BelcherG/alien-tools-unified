@@ -74,3 +74,6 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | Power button | Takes a color through the slot that is not saved, seen by the user |
 | Fn+F1 | Sends the key F17 and changes nothing by itself. Software has to act on it |
 | 1, 2026-12-29: reads only | Passed. Mode Balanced, G-Mode off. No command sent. Power settings and registry unchanged |
+| 3, 2026-12-29: all modes and Fn+F1 | Passed after the fix. All five modes were accepted and read back in about 0.2 seconds, also directly after Performance. Fn+F1 switched Performance on and off twice each. The power button followed every change within about half a second, and took the current mode's color by itself at startup. All lighting commands were accepted. Power settings and registry unchanged |
+
+Not yet tested on the laptop: returning to the earlier mode on closing and at shutdown, F1 in Performance, and applying saved keyboard colors at startup.
