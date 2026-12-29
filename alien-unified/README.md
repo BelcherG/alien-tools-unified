@@ -28,6 +28,20 @@ G-Mode is left out: on this laptop it has a [lower power limit than Performance]
 
 To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
+## Notification area and startup
+
+Closing the window leaves the application running, with an icon in the notification area. Its menu opens the window, changes the thermal mode while cooling control is on, and exits. While the window is hidden, readings are taken every 10 seconds instead of every 2.
+
+**Start with Windows, as administrator** on the Settings page is off until you turn it on. Windows then asks for permission once, and the application:
+
+1. Copies itself to `C:\Program Files\AlienTools Unified`.
+2. Adds a scheduled task, "AlienTools Unified", that starts this copy with `--tray` when you sign in.
+
+- **Why a task:** a Windows service cannot show a window or icon, or receive Fn+F1.
+- **Why a copy:** the task gives administrator rights without asking. In an ordinary folder, any program could replace the exe and get those rights too. Only administrators can change the copy or the task.
+- **After building a new version:** exit the running copy, start the new build and press **Update installed copy**.
+- **Turning it off** removes the task, and the copy unless it is running.
+
 ## Safety rules
 
 - Starting the application or opening the Dashboard must never change fans, CPU boost, power plans or thermal profiles. It applies the last lighting only if the user turned lighting control on and has not turned it off. `--no-restore` starts without that.
@@ -35,7 +49,7 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
 - Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, to show the thermal mode if they turned that on, or for the rear lights when the power source changes. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
-- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1, or when the power source changes. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
+- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1, choose a mode in the notification area, or when the power source changes. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |
@@ -51,8 +65,10 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 | File | Purpose |
 |---|---|
 | `src/main.cpp` | Startup and message loop |
+| `src/CommandLine.h` | Command-line options |
+| `src/Startup.*` | Starting with Windows: the scheduled task and the copy in Program Files |
 | `src/SingleInstance.*` | One instance per Windows session; a second launch activates the first |
-| `src/ShellWindow.*` | Main window, navigation, status banner, settings form (standard Windows controls) |
+| `src/ShellWindow.*` | Main window, navigation, status banner, notification area icon, settings form (standard Windows controls) |
 | `src/Canvas.*` | Direct2D/DirectWrite child window: text and value tiles |
 | `src/HardwareReader.h` | Read-only hardware interface and the data it returns |
 | `src/LiveReader.cpp` | Reads real hardware through the AlienFan SDK |
@@ -108,7 +124,7 @@ Build these like the application, then run them from `x64\<Configuration>\tests`
 
 | Project | Checks |
 |---|---|
-| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling, lighting and cooling commands |
+| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling, lighting and cooling commands, startup task |
 | `tests/power-mode-blink` | Caps Lock fix in the upstream fan code |
 
 ## Compiler version

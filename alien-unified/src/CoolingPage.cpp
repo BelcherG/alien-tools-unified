@@ -184,6 +184,16 @@ void CoolingPage::TogglePerformance() {
     Update();
 }
 
+std::vector<int> CoolingPage::AvailableModes() const {
+    const auto state = session_.State();
+    return state.status == ThermalState::Status::Ready ? state.modes : std::vector<int>();
+}
+
+void CoolingPage::ChooseMode(int mode) {
+    session_.SetMode(mode);
+    Update();
+}
+
 void CoolingPage::SetOnBattery(bool onBattery) {
     onBattery_ = onBattery;
     session_.FollowPower(onBattery);

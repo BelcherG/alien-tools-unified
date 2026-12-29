@@ -47,6 +47,9 @@ constexpr UINT kSimulatePowerMessage = WM_APP + 2; // Only with simulated data. 
 constexpr UINT_PTR kPowerTimerId = 1;
 constexpr UINT kPowerDelayMs = 1000; // A loose plug can send several changes at once.
 constexpr UINT_PTR kLightsTimerId = 2;
+constexpr UINT_PTR kTrayTimerId = 3;
+constexpr UINT kTrayRetryMs = 3000; // At sign-in, the taskbar may not be ready yet.
+constexpr UINT kTrayMessage = WM_APP + 3;
 constexpr UINT kLightsWaitMs = 4000; // For the thermal mode, which normally takes about a second.
 
 // Amber, so the status stands out from the rest of the window.
@@ -64,6 +67,11 @@ constexpr std::array<PageInfo, kPageCount> kPages{ {
     { L"&Cooling", L"Cooling", L"Choose how the laptop balances noise and performance." },
     { L"&Settings", L"Settings", L"Application settings and diagnostics." },
 } };
+
+UINT TaskbarCreatedMessage() { // Sent after Explorer restarts, when all icons are gone, and after a change of scale, when they are not.
+    static const UINT message = RegisterWindowMessageW(L"TaskbarCreated");
+    return message;
+}
 
 Canvas::Colors PanelColors() { return { GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT) }; }
 
@@ -156,8 +164,14 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     Layout();
     SelectPage(Page::Dashboard);
-    ShowWindow(window_, showCommand);
-    UpdateWindow(window_);
+    // Windows blocks messages from ordinary programs to one that runs as administrator. These two only show the window or the icon.
+    for (const UINT message : { SingleInstance::ActivateMessage(), TaskbarCreatedMessage() })
+        ChangeWindowMessageFilterEx(window_, message, MSGFLT_ALLOW, nullptr);
+    AddTrayIcon();
+    if (!hidden_) {
+        ShowWindow(window_, showCommand);
+        UpdateWindow(window_);
+    }
     Log::Info(std::format(L"Main window ready at {} DPI.", dpi_));
     StartMonitoring();
     return true;
@@ -179,8 +193,33 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         Activate();
         return 0;
     }
+    if (message == TaskbarCreatedMessage()) {
+        if (tray_.cbSize)
+            Shell_NotifyIconW(NIM_DELETE, &tray_);
+        tray_.cbSize = 0;
+        AddTrayIcon();
+        return 0;
+    }
 
     switch (message) {
+    case WM_SYSCOMMAND: // The close button and Alt+F4. WM_CLOSE by itself, from Exit or another program, ends the application.
+        if ((wParam & 0xFFF0) == SC_CLOSE && tray_.cbSize) {
+            Hide();
+            return 0;
+        }
+        break;
+    case kTrayMessage:
+        if (!IsWindowEnabled(window_)) { // A dialog is open.
+            if (LOWORD(lParam) == NIN_SELECT || LOWORD(lParam) == WM_CONTEXTMENU)
+                SetForegroundWindow(GetLastActivePopup(window_));
+            return 0;
+        }
+        switch (LOWORD(lParam)) {
+        case NIN_SELECT:
+        case NIN_KEYSELECT: Activate(); break;
+        case WM_CONTEXTMENU: ShowTrayMenu({ GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam) }); break;
+        }
+        return 0;
     case WM_HOTKEY:
         if (wParam == kPerformanceKeyId)
             cooling_->TogglePerformance();
@@ -196,6 +235,8 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         } else if (wParam == kLightsTimerId) {
             Log::Info(L"The thermal mode is not known yet. The lights no longer wait for it.");
             ReleaseLights();
+        } else if (wParam == kTrayTimerId) {
+            AddTrayIcon();
         }
         return 0;
     case kSimulatePowerMessage:
@@ -252,6 +293,24 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             OpenLogFolder();
             return 0;
         }
+        if (id == IDC_SETTINGS_STARTUP || id == IDC_SETTINGS_UPDATE) {
+            ChangeStartup(id == IDC_SETTINGS_UPDATE || !startupState_.on);
+            return 0;
+        }
+        if (id == IDM_TRAY_OPEN) {
+            Activate();
+            return 0;
+        }
+        if (id == IDM_TRAY_EXIT) {
+            Log::Info(L"Exit chosen in the notification area.");
+            DestroyWindow(window_);
+            return 0;
+        }
+        if (const auto modes = cooling_->AvailableModes(); id >= IDM_TRAY_MODE && id < IDM_TRAY_MODE + static_cast<int>(modes.size())) {
+            Log::Info(L"Mode chosen in the notification area.");
+            cooling_->ChooseMode(modes[id - IDM_TRAY_MODE]);
+            return 0;
+        }
         if (id == IDC_SETTINGS_EXPORT) {
             ExportReport();
             return 0;
@@ -265,6 +324,9 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         }
         return 0;
     case WM_DESTROY:
+        if (tray_.cbSize)
+            Shell_NotifyIconW(NIM_DELETE, &tray_);
+        tray_.cbSize = 0;
         cooling_->Stop();
         lighting_->Stop();
         monitor_.Stop();
@@ -413,6 +475,7 @@ void ShellWindow::ShowModeOnLights() {
         powerButton = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
     }
     lighting_->ShowOnPowerButton(powerButton);
+    UpdateTrayIcon();
     if (lightsWaiting_ && cooling_->ModeSettled() && (modeSeen_ || monitor_.Latest().status != MonitorStatus::Connecting))
         ReleaseLights();
 }
@@ -462,7 +525,119 @@ void ShellWindow::ShowControlStatus() {
         simulation_ ? L" (simulated data)" : L"").c_str());
 }
 
+void ShellWindow::AddTrayIcon() {
+    KillTimer(window_, kTrayTimerId);
+    if (tray_.cbSize)
+        return;
+    NOTIFYICONDATAW icon{ sizeof(icon) };
+    icon.hWnd = window_;
+    icon.uID = 1;
+    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+    icon.uCallbackMessage = kTrayMessage;
+    if (!tray_.hIcon && FAILED(LoadIconMetric(instance_, MAKEINTRESOURCEW(IDI_APP), LIM_SMALL, &tray_.hIcon)))
+        tray_.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(IDI_APP));
+    icon.hIcon = tray_.hIcon;
+    wcscpy_s(icon.szTip, L"AlienTools Unified");
+    if (!Shell_NotifyIconW(NIM_ADD, &icon)) {
+        if (!hidden_)
+            Log::Warning(L"The icon in the notification area could not be added yet.");
+        SetTimer(window_, kTrayTimerId, kTrayRetryMs, nullptr);
+        return;
+    }
+    icon.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &icon);
+    tray_ = icon;
+    UpdateTrayIcon();
+}
+
+void ShellWindow::UpdateTrayIcon() {
+    const auto mode = cooling_->DisplayedMode();
+    const std::wstring tip = L"AlienTools Unified" + (mode ? L" - " + ThermalModeName(*mode) : std::wstring()) + (onBattery_ ? L" (on battery)" : L"");
+    if (!tray_.cbSize || tip == tray_.szTip)
+        return;
+    wcsncpy_s(tray_.szTip, tip.c_str(), _TRUNCATE);
+    tray_.uFlags = NIF_TIP | NIF_SHOWTIP;
+    Shell_NotifyIconW(NIM_MODIFY, &tray_);
+}
+
+void ShellWindow::ShowTrayMenu(POINT at) {
+    const HMENU menu = CreatePopupMenu();
+    if (!menu)
+        return;
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, L"&Open");
+    SetMenuDefaultItem(menu, IDM_TRAY_OPEN, FALSE);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    if (const auto modes = cooling_->AvailableModes(); !modes.empty()) {
+        const auto current = cooling_->DisplayedMode();
+        for (size_t i = 0; i < modes.size(); ++i) {
+            const UINT id = IDM_TRAY_MODE + static_cast<UINT>(i);
+            AppendMenuW(menu, MF_STRING, id, ThermalModeName(modes[i]).c_str());
+            if (modes[i] == current)
+                CheckMenuRadioItem(menu, id, id, id, MF_BYCOMMAND);
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_EXIT, L"E&xit");
+    SetForegroundWindow(window_); // Otherwise the menu stays open when the user clicks elsewhere.
+    TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, window_, nullptr);
+    PostMessageW(window_, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+}
+
+void ShellWindow::Hide() {
+    ShowWindow(window_, SW_HIDE);
+    hidden_ = true;
+    UpdateNeeds();
+    Log::Info(L"Window closed; still running in the notification area.");
+    if (std::exchange(hintShown_, true))
+        return;
+    NOTIFYICONDATAW hint = tray_;
+    hint.uFlags = NIF_INFO;
+    hint.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    wcscpy_s(hint.szInfoTitle, L"AlienTools Unified is still running");
+    wcscpy_s(hint.szInfo, L"To close it, right-click its icon here and choose Exit.");
+    Shell_NotifyIconW(NIM_MODIFY, &hint);
+}
+
+// A hidden window shows no readings, so the hardware is read less often. Watching the graphics card could keep it awake.
+void ShellWindow::UpdateNeeds() { monitor_.SetNeeds(!hidden_ && page_ == Page::Cooling, hidden_); }
+
+void ShellWindow::ShowStartup() {
+    if (!simulation_)
+        startupState_ = Startup::Read();
+    const auto& state = startupState_;
+    const auto folder = Startup::CopyFolder();
+    Button_SetCheck(startup_, state.on ? BST_CHECKED : BST_UNCHECKED);
+    const bool outdated = state.on && !state.copyIsSame;
+    if (!outdated && GetFocus() == startupUpdate_) // A disabled button would leave the keyboard user nowhere.
+        ::SetFocus(startup_);
+    EnableWindow(startupUpdate_, outdated);
+    SetWindowTextW(startupNote_, (state.on && !state.copyExists ? L"The copy that Windows should start is missing. Press Update installed copy."
+        : outdated ? L"Windows starts the copy in " + folder + L". It is a different version from this one."
+        : state.on ? L"When you sign in, Windows starts the copy in " + folder + L", with only its icon showing."
+        : state.copyExists ? L"Off. The copy in " + folder + L" is still there, because it was in use. You can delete it."
+        : L"Off. Turning it on puts a copy in " + folder + L", where other programs cannot change it. Windows asks for permission.").c_str());
+}
+
+void ShellWindow::ChangeStartup(bool on) {
+    if (simulation_) {
+        startupState_ = { on, on, on };
+    } else if (const auto error = Startup::Change(window_, on); !error.empty()) {
+        MessageBoxW(window_, error.c_str(), L"AlienTools Unified", MB_OK | MB_ICONWARNING);
+    }
+    ShowStartup();
+}
+
 bool ShellWindow::CreateSettingsControls() {
+    startupGroup_ = CreateWindowExW(WS_EX_TRANSPARENT, WC_BUTTONW, L"Startup", WS_CHILD | BS_GROUPBOX | WS_GROUP,
+        0, 0, 0, 0, window_, nullptr, instance_, nullptr);
+    startup_ = CreateWindowExW(0, WC_BUTTONW, L"Start with &Windows, as administrator", WS_CHILD | WS_TABSTOP | BS_CHECKBOX,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_STARTUP)), instance_, nullptr);
+    startupUpdate_ = CreateWindowExW(0, WC_BUTTONW, L"&Update installed copy", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_UPDATE)), instance_, nullptr);
+    startupNote_ = CreateWindowExW(0, WC_STATICW, L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
+        0, 0, 0, 0, window_, nullptr, instance_, nullptr);
+
     const auto status = Log::IsOpen()
         ? L"Logging to: " + Log::Directory() + L"\\alien-unified.log"
         : std::wstring(L"The log file could not be opened. Diagnostic logging is off.");
@@ -537,7 +712,13 @@ void ShellWindow::Layout() {
     place(cooling_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
     place(lighting_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
 
-    const int left = nav + Scale(20), top = banner + Scale(kHeadingHeight), width = client.right - left - Scale(20);
+    const int left = nav + Scale(20), startup = banner + Scale(kHeadingHeight), width = client.right - left - Scale(20);
+    const int update = Scale(170);
+    place(startupGroup_, left, startup, width, Scale(100));
+    place(startup_, left + 2 * gap, startup + Scale(24), width - 5 * gap - update, Scale(24));
+    place(startupUpdate_, left + width - 2 * gap - update, startup + Scale(20), update, Scale(30));
+    place(startupNote_, left + 2 * gap, startup + Scale(56), width - 4 * gap, Scale(38));
+    const int top = startup + Scale(100) + gap;
     place(logGroup_, left, top, width, Scale(138));
     place(logStatus_, left + 2 * gap, top + Scale(26), width - 4 * gap, Scale(60));
     place(openLogs_, left + 2 * gap, top + Scale(94), Scale(140), Scale(30));
@@ -550,7 +731,7 @@ void ShellWindow::Layout() {
 
 void ShellWindow::SelectPage(Page page) {
     page_ = page;
-    monitor_.ReadPower(page == Page::Cooling);
+    UpdateNeeds();
     const int selected = static_cast<int>(page);
     CheckRadioButton(window_, IDC_NAV_FIRST, IDC_NAV_FIRST + kPageCount - 1, IDC_NAV_FIRST + selected);
     for (int i = 0; i < kPageCount; ++i)
@@ -559,8 +740,10 @@ void ShellWindow::SelectPage(Page page) {
         ShowWindow(control, page == Page::Settings ? SW_SHOWNA : SW_HIDE);
     ShowWindow(lighting_->Window(), page == Page::Lighting ? SW_SHOWNA : SW_HIDE);
     ShowWindow(cooling_->Window(), page == Page::Cooling ? SW_SHOWNA : SW_HIDE);
-    if (page == Page::Settings)
+    if (page == Page::Settings) {
+        ShowStartup();
         ShowReport(monitor_.Latest());
+    }
     Log::Info(std::format(L"Page: {}.", kPages[selected].name));
 }
 
@@ -633,6 +816,10 @@ void ShellWindow::ExportReport() {
 }
 
 void ShellWindow::Activate() {
+    if (std::exchange(hidden_, false)) {
+        ShowWindow(window_, SW_SHOW);
+        UpdateNeeds();
+    }
     if (IsIconic(window_))
         ShowWindow(window_, SW_RESTORE);
     SetForegroundWindow(window_);

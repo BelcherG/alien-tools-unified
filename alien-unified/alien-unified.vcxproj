@@ -119,6 +119,7 @@
     <ClCompile Include="src\SimulatedReader.cpp" />
     <ClCompile Include="src\SimulatedThermal.cpp" />
     <ClCompile Include="src\SingleInstance.cpp" />
+    <ClCompile Include="src\Startup.cpp" />
     <ClCompile Include="src\SystemIdentity.cpp" />
     <ClCompile Include="src\ThermalFilter.cpp">
       <ExcludedFromBuild Condition="'$(LiveCooling)'!='1'">true</ExcludedFromBuild>
@@ -127,6 +128,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Canvas.h" />
+    <ClInclude Include="src\CommandLine.h" />
     <ClInclude Include="src\CoolingPage.h" />
     <ClInclude Include="src\HardwareReader.h" />
     <ClInclude Include="src\LightingController.h" />
@@ -146,6 +148,7 @@
     <ClInclude Include="src\RgbDetection.h" />
     <ClInclude Include="src\ShellWindow.h" />
     <ClInclude Include="src\SingleInstance.h" />
+    <ClInclude Include="src\Startup.h" />
     <ClInclude Include="src\SystemIdentity.h" />
     <ClInclude Include="src\ThermalController.h" />
     <ClInclude Include="src\ThermalFilter.h" />

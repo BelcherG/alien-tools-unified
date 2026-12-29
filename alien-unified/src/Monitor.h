@@ -8,6 +8,7 @@
 class Monitor {
 public:
     static constexpr UINT kDefaultIntervalMs = 2000;
+    static constexpr UINT kBackgroundIntervalMs = 10000; // While the window is hidden.
     static constexpr UINT kErrorIntervalMs = 30000; // After repeated failures, ask the firmware less often.
     static constexpr unsigned kFailuresBeforeSlowing = 3;
 
@@ -21,7 +22,8 @@ public:
         UINT intervalMs = kDefaultIntervalMs);
     void Stop(); // Waits a few seconds at most.
     HardwareSnapshot Latest() const;
-    void ReadPower(bool on) { readPower_->store(on); } // Off at first.
+    // power: also read the power use. background: read less often. Both are off at first.
+    void SetNeeds(bool power, bool background);
 
 private:
     struct Shared;
@@ -29,5 +31,13 @@ private:
 
     std::shared_ptr<Shared> shared_;
     HANDLE thread_ = nullptr;
-    std::shared_ptr<std::atomic<bool>> readPower_ = std::make_shared<std::atomic<bool>>(false);
+    struct Needs {
+        std::atomic<bool> power = false, background = false;
+        HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr); // Set when readings are needed sooner.
+        ~Needs() {
+            if (changed)
+                CloseHandle(changed);
+        }
+    };
+    std::shared_ptr<Needs> needs_ = std::make_shared<Needs>();
 };

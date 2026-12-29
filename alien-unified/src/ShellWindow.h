@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <shellapi.h>
 
 #include <array>
 #include <memory>
@@ -9,6 +10,7 @@
 #include "CoolingPage.h"
 #include "LightingPage.h"
 #include "Monitor.h"
+#include "Startup.h"
 
 enum class Page : int { Dashboard, Lighting, Cooling, Settings, Count };
 inline constexpr int kPageCount = static_cast<int>(Page::Count);
@@ -21,7 +23,9 @@ public:
 
     // simulation: show made-up readings instead of using the hardware.
     // restoreLighting: apply the last lighting at startup, if the user left lighting control on.
-    ShellWindow(std::optional<Simulation> simulation, bool restoreLighting) : simulation_(simulation), restoreLighting_(restoreLighting) {}
+    // hidden: start with only the icon in the notification area.
+    ShellWindow(std::optional<Simulation> simulation, bool restoreLighting, bool hidden)
+        : simulation_(simulation), restoreLighting_(restoreLighting), hidden_(hidden), hintShown_(hidden) {}
     ~ShellWindow();
     ShellWindow(const ShellWindow&) = delete;
     ShellWindow& operator=(const ShellWindow&) = delete;
@@ -43,6 +47,13 @@ private:
     void UpdatePowerSource();
     void UpdatePerformanceKey();
     void ShowControlStatus();
+    void AddTrayIcon();
+    void UpdateTrayIcon();
+    void ShowTrayMenu(POINT at);
+    void Hide();
+    void UpdateNeeds();
+    void ShowStartup();
+    void ChangeStartup(bool on);
     void StartMonitoring();
     void ShowSnapshot();
     void ShowReport(const HardwareSnapshot& snapshot);
@@ -75,17 +86,25 @@ private:
     bool modeSeen_ = false; // The thermal mode has been read at least once.
 
     // Settings form: standard Windows controls.
+    HWND startupGroup_ = nullptr;
+    HWND startup_ = nullptr;
+    HWND startupNote_ = nullptr;
+    HWND startupUpdate_ = nullptr;
     HWND logGroup_ = nullptr;
     HWND logStatus_ = nullptr;
     HWND openLogs_ = nullptr;
     HWND diagnosticsGroup_ = nullptr;
     HWND report_ = nullptr;
     HWND exportReport_ = nullptr;
-    std::array<HWND, 6> SettingsControls() const {
-        return { logGroup_, logStatus_, openLogs_, diagnosticsGroup_, report_, exportReport_ };
+    std::array<HWND, 10> SettingsControls() const {
+        return { startupGroup_, startup_, startupNote_, startupUpdate_, logGroup_, logStatus_, openLogs_, diagnosticsGroup_, report_, exportReport_ };
     }
 
     std::optional<Simulation> simulation_;
     bool restoreLighting_;
+    bool hidden_;    // Only the icon in the notification area is visible.
+    bool hintShown_; // That closing the window does not end the application.
+    NOTIFYICONDATAW tray_{}; // cbSize is 0 while there is no icon.
+    Startup::State startupState_;
     Monitor monitor_;
 };

@@ -41,6 +41,8 @@ public:
     bool ControlActive() const { return session_.Active(); }
     void Resume(); // Turns control on if it was on when the application closed. Changes no mode.
     void TogglePerformance(); // Fn+F1.
+    std::vector<int> AvailableModes() const; // Those that can be chosen now. Empty while control is off or busy.
+    void ChooseMode(int mode); // As if the user chose it on the page.
     void SetOnBattery(bool onBattery); // While control is on: Cool on battery, then the earlier mode again.
     void SetKeyAvailable(bool available); // Whether Fn+F1 reaches this application.
     bool ShowModeOnLights() const;

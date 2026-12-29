@@ -22,6 +22,7 @@
 #pragma warning(pop)
 
 void RunThermalTests(void (*check)(bool ok, const char* what));
+void RunStartupTests(void (*check)(bool ok, const char* what));
 
 namespace {
 
@@ -284,12 +285,20 @@ void TestPower() {
     monitor.Start([] { return CreateSimulatedReader(Simulation::Normal); }, nullptr, 0, 20);
     Sleep(200);
     const bool before = monitor.Latest().power.has_value();
-    monitor.ReadPower(true);
+    monitor.SetNeeds(true, false);
     Sleep(200);
     const auto during = monitor.Latest().power;
-    monitor.ReadPower(false);
+    monitor.SetNeeds(false, false);
     Sleep(200);
     Check(!before && during && PowerText(*during) == L"CPU 80 W, GPU 135 W (limit 140 W)" && !monitor.Latest().power, "power is read only on request");
+    monitor.SetNeeds(false, true);
+    Sleep(100);
+    const auto polls = monitor.Latest().polling.polls;
+    Sleep(300);
+    Check(monitor.Latest().polling.polls == polls, "a hidden window is read less often");
+    monitor.SetNeeds(false, false);
+    Sleep(200);
+    Check(monitor.Latest().polling.polls > polls, "showing it reads again at once");
 }
 
 void TestIdentity() {
@@ -321,6 +330,7 @@ int main() {
     TestPower();
     RunLightingTests(Check);
     RunThermalTests(Check);
+    RunStartupTests(Check);
     printf("\nfailures: %d\n", g_failures);
     return g_failures;
 }

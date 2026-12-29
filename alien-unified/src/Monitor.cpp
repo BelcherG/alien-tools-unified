@@ -13,7 +13,7 @@ struct Monitor::Shared {
     HWND window = nullptr;
     UINT message = 0;
     UINT intervalMs = kDefaultIntervalMs;
-    std::shared_ptr<std::atomic<bool>> readPower;
+    std::shared_ptr<Needs> needs;
     HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
     std::mutex lock;
@@ -40,9 +40,9 @@ bool Monitor::Start(std::function<std::unique_ptr<HardwareReader>()> createReade
     shared_->window = window;
     shared_->message = message;
     shared_->intervalMs = intervalMs;
-    shared_->readPower = readPower_;
+    shared_->needs = needs_;
     auto* parameter = new std::shared_ptr<Shared>(shared_);
-    thread_ = shared_->stop ? CreateThread(nullptr, 0, Run, parameter, 0, nullptr) : nullptr;
+    thread_ = shared_->stop && needs_->changed ? CreateThread(nullptr, 0, Run, parameter, 0, nullptr) : nullptr;
     if (!thread_) {
         delete parameter;
         Log::Error(L"The monitoring thread could not be started.");
@@ -59,6 +59,12 @@ void Monitor::Stop() {
         Log::Warning(L"The monitoring thread is still waiting for Windows; closing without it.");
     CloseHandle(thread_);
     thread_ = nullptr;
+}
+
+void Monitor::SetNeeds(bool power, bool background) {
+    needs_->power = power;
+    if (needs_->background.exchange(background) && !background)
+        SetEvent(needs_->changed);
 }
 
 HardwareSnapshot Monitor::Latest() const {
@@ -88,9 +94,10 @@ DWORD WINAPI Monitor::Run(void* parameter) {
             snapshot.status = MonitorStatus::Connecting; // Until the first poll has values to show.
             shared.Publish(snapshot);
             DWORD wait = 0;
-            while (WaitForSingleObject(shared.stop, wait) == WAIT_TIMEOUT) {
+            const HANDLE events[] = { shared.stop, shared.needs->changed };
+            while (WaitForMultipleObjects(2, events, FALSE, wait) != WAIT_OBJECT_0) {
                 auto& polling = snapshot.polling;
-                snapshot.wantPower = shared.readPower->load();
+                snapshot.wantPower = shared.needs->power;
                 snapshot.power.reset();
                 const bool ok = reader->Poll(snapshot);
                 for (auto& fan : snapshot.fans)
@@ -105,8 +112,8 @@ DWORD WINAPI Monitor::Run(void* parameter) {
                     ++polling.failedPolls;
                     ++polling.consecutiveFailures;
                 }
-                polling.intervalMs = polling.consecutiveFailures >= kFailuresBeforeSlowing
-                    ? (std::max)(shared.intervalMs, kErrorIntervalMs) : shared.intervalMs;
+                const UINT interval = shared.needs->background ? (std::max)(shared.intervalMs, kBackgroundIntervalMs) : shared.intervalMs;
+                polling.intervalMs = polling.consecutiveFailures >= kFailuresBeforeSlowing ? (std::max)(interval, kErrorIntervalMs) : interval;
                 wait = polling.intervalMs;
                 const auto status = ok ? MonitorStatus::Monitoring : MonitorStatus::ReadErrors;
                 logErrors();
