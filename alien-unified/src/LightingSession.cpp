@@ -96,17 +96,8 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
                         state.zoneEffects[id] = *command.effect;
             }
             note(device, ok);
-            if (device == LightDevice::Keyboard)
-                ++state.keyboardChanges;
         }
-        if (command.color && command.overEffect) {
-            if (device == LightDevice::Keyboard && !ids.empty()) {
-                const bool ok = controller.SetKeysOverEffect(ids, *command.color);
-                Log::Info(std::format(L"Lighting: color #{:02X}{:02X}{:02X} for {} Keyboard lights over the effect: {}.", command.color->r,
-                    command.color->g, command.color->b, ids.size(), ok ? L"sent" : L"failed"));
-                note(device, ok);
-            }
-        } else if (command.color) {
+        if (command.color) {
             if (!ids.empty()) {
                 const bool ok = controller.SetColor(device, ids, *command.color);
                 Log::Info(std::format(L"Lighting: color #{:02X}{:02X}{:02X} for {} {} lights: {}.", command.color->r, command.color->g,
@@ -117,8 +108,6 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
                     for (const BYTE id : ids)
                         state.colors[{ device, id }] = *command.color;
                 note(device, ok);
-                if (device == LightDevice::Keyboard)
-                    ++state.keyboardChanges;
             }
         }
         if (command.brightness && controller.Available(device)) {

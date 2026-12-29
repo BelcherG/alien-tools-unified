@@ -39,8 +39,6 @@ public:
     // A chassis effect applies to the given zones, a keyboard effect always to the whole keyboard.
     // SetColor ends an effect: for the given chassis zones, or for the whole keyboard.
     virtual bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect) = 0;
-    // Colors keys without ending a keyboard effect. SetEffect gives them back to the effect.
-    virtual bool SetKeysOverEffect(std::span<const BYTE> lights, LightColor color) = 0;
     virtual bool SetBrightness(LightDevice device, int percent) = 0;
 
     virtual std::wstring Error() const = 0; // Of the last call that returned false.

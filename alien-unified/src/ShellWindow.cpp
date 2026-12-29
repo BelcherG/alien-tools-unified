@@ -351,14 +351,12 @@ void ShellWindow::UpdatePerformanceKey() {
 void ShellWindow::ShowModeOnLights() {
     const auto mode = cooling_->DisplayedMode();
     modeSeen_ |= mode.has_value();
-    std::optional<LightColor> powerButton, f1;
+    std::optional<LightColor> powerButton;
     if (cooling_->ShowModeOnLights() && modeSeen_) { // White if the mode can no longer be read.
         const COLORREF c = ColorOfMode(mode.value_or(-1)).color;
         powerButton = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
-        if (mode && IsPerformanceMode(*mode))
-            f1 = LightColor{ 255, 255, 255 };
     }
-    lighting_->ShowMode(powerButton, f1);
+    lighting_->ShowOnPowerButton(powerButton);
 }
 
 void ShellWindow::RestartAsAdministrator() {

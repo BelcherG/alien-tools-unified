@@ -106,7 +106,7 @@ bool CoolingPage::CreateControls() {
         && add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, IDC_COOLING_MODE)
         && add(WC_BUTTONW, L"&Apply mode", button, IDC_COOLING_APPLY)
         && add(WC_BUTTONW, L"&Keep this mode after closing", checkbox, IDC_COOLING_KEEP)
-        && add(WC_BUTTONW, L"Show the mode on the po&wer button, and turn F1 white in Performance", checkbox, IDC_COOLING_LIGHTS)
+        && add(WC_BUTTONW, L"Show the mode as the color of the po&wer button", checkbox, IDC_COOLING_LIGHTS)
         && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_LIGHTSNOTE)
         && add(WC_BUTTONW, L"&Restart as administrator", button, IDC_COOLING_ADMIN)))
         return false;
@@ -231,7 +231,7 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_KEEP), actions_.create != nullptr);
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
-        + L"Works while lighting control is on; turning this on enables it. After Performance, F1 returns to its last color, or to the color chosen on the Lighting page.");
+        + L"Works while lighting control is on; turning this on enables it.");
     EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
 }
 

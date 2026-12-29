@@ -6,7 +6,7 @@ A single Windows application for Alienware lighting, cooling and profiles, built
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
-The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because the live test is not finished. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button, and turns F1 white in Performance:
+The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because the live test is not finished. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
 
 | Mode | Power button |
 |---|---|

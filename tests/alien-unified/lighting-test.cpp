@@ -408,29 +408,6 @@ void TestSettings(const LightMap& map) {
     DeleteFileW(file.c_str());
 }
 
-void TestOverEffect() {
-    puts("\n[key color over an effect]");
-    using Status = LightingState::Status;
-    const LightKey f1{ LightDevice::Keyboard, BYTE(1) };
-    const LightEffect rainbow{ LightEffectType::Rainbow, {}, {}, 5 };
-    Reset();
-    LightingSession session;
-    session.Start([] { return CreateLiveLighting(); }, nullptr, 0);
-    WaitFor(session, Status::Ready);
-    session.Send({ { f1 }, {}, {}, rainbow });
-    const auto before = WaitFor(session, Status::Ready);
-    g_hidWrites.sent.clear();
-    session.Send({ { f1 }, LightColor{ 255, 255, 255 }, {}, {}, true });
-    const auto after = WaitFor(session, Status::Ready);
-    Print("F1 over Rainbow:");
-    bool off = false;
-    for (const auto& r : g_hidWrites.sent) off |= r.bytes[1] == 0x80;
-    Check(!off && g_hidWrites.sent.size() == 5 && Sent(2, { 0xcc, 0x8c, 2, 0, 2, 255, 255, 255 }) && OnlyAllowed(), "one key is colored without ending the effect");
-    Check(after.keyboardEffect == rainbow && after.colors.empty() && after.keyboardChanges == before.keyboardChanges && before.keyboardChanges == 1, "the effect is still the known state");
-    session.Send({ { f1 }, {}, {}, rainbow });
-    Check(WaitFor(session, Status::Ready).keyboardChanges == 2 && OnlyAllowed(), "sending the effect again counts as a change");
-}
-
 } // namespace
 
 void RunLightingTests(void (*check)(bool ok, const char* what)) {
@@ -442,5 +419,4 @@ void RunLightingTests(void (*check)(bool ok, const char* what)) {
     TestEffects();
     TestSession();
     TestSettings(map);
-    TestOverEffect();
 }

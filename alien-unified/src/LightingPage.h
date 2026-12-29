@@ -35,24 +35,15 @@ public:
     bool ModeLights() const { return settings_.modeLights; }
     void SetModeLights(bool on);
 
-    // Shows the thermal mode on the power button and on F1. An empty color gives the light back its earlier color. If
-    // that is unknown, F1 gets the color chosen on this page, and the power button stays as it is. Sends only what is
-    // new, and only while lighting control is on. Over a keyboard effect, F1 is colored without ending the effect.
-    void ShowMode(std::optional<LightColor> powerButton, std::optional<LightColor> f1);
+    // Shows a color on the power button; empty leaves it as it is. Sends only what is new, and only while lighting
+    // control is on. The keyboard is not used for this: coloring one key freezes a running keyboard effect.
+    void ShowOnPowerButton(std::optional<LightColor> color);
 
 private:
-    struct Indicator {
-        std::vector<LightKey> lights;
-        bool mustReturn; // Use the chosen color if the earlier one is unknown.
-        std::optional<LightColor> wanted, shown, before;
-        unsigned shownAt = 0; // Number of keyboard changes when it was shown over an effect.
-    };
     void StartControl();
     void Remember();
     void Save();
-    void UpdateIndicators();
-    bool UpdateIndicator(Indicator& indicator);
-    bool UpdateOverEffect(Indicator& indicator, const LightingState& state);
+    void UpdatePowerButton();
 
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
@@ -72,8 +63,7 @@ private:
     LightingSession session_;
     LightingSettings settings_;
     std::wstring notStarted_; // Why control could not start by itself.
-    Indicator powerButton_{ { { LightDevice::Chassis, kPowerButtonLight } }, false };
-    Indicator f1_{ {}, true };
+    std::optional<LightColor> powerButtonWanted_, powerButtonSent_;
     COLORREF color_ = RGB(0, 120, 255), secondColor_ = RGB(255, 0, 128);
     COLORREF customColors_[16]{};
     HWND window_ = nullptr;

@@ -5,7 +5,7 @@
 // nothing is stored in the devices.
 struct LightingSettings {
     bool control = false;    // The user turned lighting control on and has not turned it off.
-    bool modeLights = false; // Show the thermal mode on the power button and F1.
+    bool modeLights = false; // Show the thermal mode on the power button.
     std::optional<int> brightness;
     std::map<LightKey, LightColor> colors;
     std::map<BYTE, LightEffect> zoneEffects;
