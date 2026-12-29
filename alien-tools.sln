@@ -83,6 +83,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Common", "Common\Common.vcx
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RegHelperLib", "RegHelperLib\RegHelperLib.vcxproj", "{5DCB3394-1906-4FEF-8543-83A3FB8A25F8}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "alien-unified", "alien-unified\alien-unified.vcxproj", "{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug_V1|Win32 = Debug_V1|Win32
@@ -354,6 +356,18 @@ Global
 		{5DCB3394-1906-4FEF-8543-83A3FB8A25F8}.Release|Win32.Build.0 = Release|Win32
 		{5DCB3394-1906-4FEF-8543-83A3FB8A25F8}.Release|x64.ActiveCfg = Release|x64
 		{5DCB3394-1906-4FEF-8543-83A3FB8A25F8}.Release|x64.Build.0 = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Debug_V1|Win32.ActiveCfg = Debug|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Debug_V1|x64.ActiveCfg = Debug|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Debug|Win32.ActiveCfg = Debug|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Debug|x64.ActiveCfg = Debug|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Debug|x64.Build.0 = Debug|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release x86|Win32.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release x86|x64.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release_V1|Win32.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release_V1|x64.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release|Win32.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release|x64.ActiveCfg = Release|x64
+		{7C0E5B0B-2C39-4C0C-9E57-6E1B8D3F4A21}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
