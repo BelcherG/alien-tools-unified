@@ -2,7 +2,7 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 3, lighting.** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. The Lighting page works with simulated devices only: default builds do not contain the code that sends to the lights. Colors, brightness and effects have been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: Phase 3, lighting.** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. This is needed each time the application is opened; until then nothing is sent to the lights. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: right-click the exe and choose **Run as administrator**. Cooling and Profiles are placeholders.
 
@@ -68,7 +68,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=0` to build without monitoring. `-p:LiveLighting=1` includes the code that sends colors and effects.
+Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights.
 
 ## Tests
 

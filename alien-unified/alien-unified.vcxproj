@@ -18,8 +18,8 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <!-- Read-only hardware monitoring. -p:LiveHardware=0 builds without any hardware code. -->
     <LiveHardware Condition="'$(LiveHardware)'==''">1</LiveHardware>
-    <!-- Code that can send colors. Off until the live lighting test is approved; enable with -p:LiveLighting=1. -->
-    <LiveLighting Condition="'$(LiveLighting)'==''">0</LiveLighting>
+    <!-- Lighting control, off until the user enables it in the application. -p:LiveLighting=0 builds without the code that sends to the lights. -->
+    <LiveLighting Condition="'$(LiveLighting)'==''">1</LiveLighting>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">

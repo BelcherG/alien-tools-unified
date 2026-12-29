@@ -210,7 +210,7 @@ void LightingPage::Update() {
     EnableWindow(Item(IDC_LIGHTING_ENABLE), actions_.create != nullptr && !map_.Empty());
     setText(IDC_LIGHTING_STATUS, (session_.Active() ? state.message
         : actions_.create ? L"Off. No light can be changed. Current colors are unknown: the lights cannot be read."
-                          : L"Preview only. This version cannot send colors yet.") + L"\n" + note);
+                          : L"Preview only. This build cannot control lighting.") + L"\n" + note);
     // A focused button that becomes disabled would leave the keyboard user nowhere.
     const auto enable = [&](int id, bool on) {
         if (!on && GetFocus() == Item(id) && !session_.Active())

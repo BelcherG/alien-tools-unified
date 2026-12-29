@@ -46,4 +46,4 @@ public:
 enum class LightingSimulation { Normal, NoChassis, DeviceFails, NoDevices };
 
 std::unique_ptr<LightingController> CreateSimulatedLighting(LightingSimulation scenario);
-std::unique_ptr<LightingController> CreateLiveLighting(); // Only in builds with LiveLighting=1.
+std::unique_ptr<LightingController> CreateLiveLighting(); // Not in builds with LiveLighting=0.

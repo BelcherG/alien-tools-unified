@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
+**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Since then, default builds include lighting control, off until the user enables it. `-p:LiveLighting=0` leaves the sending code out.
 
 ## Result
 
@@ -114,7 +114,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 
 ## Live test plan (approved, run in stages by the user)
 
-**Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build with `-p:LiveLighting=1` to a separate folder. Administrator rights are not needed.
+**Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build to a separate folder. Administrator rights are not needed.
 
 | Step | Action | Expected |
 |---|---|---|
