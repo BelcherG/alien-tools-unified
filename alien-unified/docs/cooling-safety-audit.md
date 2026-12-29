@@ -6,7 +6,7 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 
 ## Result
 
-- The application can switch between the automatic thermal modes that the firmware lists. It cannot set fan speeds, Manual mode or G-Mode.
+- The application can switch between Cool, Balanced and Performance, if the firmware lists them. Quiet and Balanced Performance also worked, but were removed at the user's request. It cannot set fan speeds, Manual mode or G-Mode.
 - In every mode it offers, the firmware keeps controlling the fans. If the application crashes, the chosen mode stays, and cooling keeps working.
 - CPU boost and Windows power plans are not touched.
 
@@ -15,8 +15,8 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 | Method | Operation | Purpose | Handling |
 |---|---|---|---|
 | Those in the [hardware safety audit](hardware-safety-audit.md) | | Monitoring | Allowed |
-| `Thermal_Control` | 0x01 with an automatic mode that the firmware lists (this laptop: A0 to A4) | Set the thermal mode | Allowed |
-| `Thermal_Control` | 0x01 with 00 (Manual), AB (G-Mode) or an unlisted mode | | Refused |
+| `Thermal_Control` | 0x01 with Cool (A2), Balanced (A0) or Performance (A4), if the firmware lists it; on older models 97 and 99 | Set the thermal mode | Allowed |
+| `Thermal_Control` | 0x01 with any other mode, such as 00 (Manual), AB (G-Mode), A1 (Balanced Performance) or A3 (Quiet) | | Refused |
 | `Thermal_Control` | 0x02 | Fan speed boost | Refused |
 | `GameShiftStatus` | all | G-Mode status and toggle | Refused |
 | Anything else | | | Refused |
@@ -44,7 +44,7 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 | Cooling control enabled | Reads only, then every 2 seconds, so that changes by other programs are noticed |
 | Control stopped, application closed, Windows sign-out or shutdown | Returns to the mode from before, unless "Keep this mode after closing" is on. At shutdown, this is limited to 3 seconds |
 | The mode was changed by another program in the meantime | That mode is kept |
-| The laptop was in Manual mode before | Goes to Balanced |
+| The laptop was in Manual or another mode that is not offered before | Goes to Balanced |
 | Crash | The mode stays; see above |
 | `alienfan-gui.exe`, `alienrgb-gui.exe` or `AWCC.exe` is running | Cooling control does not start |
 
@@ -83,4 +83,6 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | 8, 2026-12-29: final build | Fn+F1 switched Performance on for 25 seconds and back. The keyboard received nothing and Rainbow kept running. The user felt that the fans do not reach their maximum in Performance: the firmware sets their speed by temperature |
 | 9, 2026-12-29: Performance under load | At 89 °C (CPU) and 70 °C (GPU), all four fans ran, at 4688 to 6993 RPM, above the maximum that the firmware states. Cooling control turned on again by itself at startup as administrator, and as a standard user the application said why it did not |
 
-Not yet tested on the laptop: closing the application, or shutting down, while in Performance.
+Closing the application in Quiet, before that mode was removed, returned to Balanced on the laptop.
+
+Not yet tested on the laptop: shutting down Windows while in Performance.

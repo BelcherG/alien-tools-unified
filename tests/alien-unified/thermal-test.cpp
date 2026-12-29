@@ -14,7 +14,8 @@ namespace {
 
 void (*Check)(bool ok, const char* what);
 using Status = ThermalState::Status;
-constexpr int kListed[] = { 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
+constexpr int kListed[] = { 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 }; // By the firmware.
+constexpr int kOffered[] = { 0xa0, 0xa2, 0xa4 };
 
 // Commands received by the firmware that are not reads, as mode codes. Anything unexpected becomes -1.
 std::vector<int> Changes() {
@@ -56,9 +57,9 @@ void TestFilter() {
         for (DWORD args = 0; args < 0x40000; ++args) // Every operation with every first parameter, and small second ones.
             if (IsAllowedThermalCall(method, args, kListed) && !IsReadOnlyFirmwareCall(method, args))
                 allowed.insert({ method, args });
-    const std::set<std::pair<std::wstring, DWORD>> expected = { { L"Thermal_Control", 0xa001 }, { L"Thermal_Control", 0xa101 },
-        { L"Thermal_Control", 0xa201 }, { L"Thermal_Control", 0xa301 }, { L"Thermal_Control", 0xa401 } };
-    Check(allowed == expected, "beyond the monitoring reads, only the five listed modes pass");
+    const std::set<std::pair<std::wstring, DWORD>> expected = { { L"Thermal_Control", 0xa001 },
+        { L"Thermal_Control", 0xa201 }, { L"Thermal_Control", 0xa401 } };
+    Check(allowed == expected, "beyond the monitoring reads, only Cool, Balanced and Performance pass");
     const int odd[] = { 0x00, 0xab, 0xff, 0x50 };
     Check(!IsAllowedThermalCall(L"Thermal_Control", 0x0001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xab01, odd)
         && !IsAllowedThermalCall(L"Thermal_Control", 0x5001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xa001, {}),
@@ -72,16 +73,16 @@ void TestSession() {
     g_firmware.Reset();
     {
         ThermalSession session;
-        Check(!session.SetMode(0xa3) && session.State().status == Status::Off && g_firmware.calls.empty(), "off until started, and then commands are ignored");
+        Check(!session.SetMode(0xa2) && session.State().status == Status::Off && g_firmware.calls.empty(), "off until started, and then commands are ignored");
         auto state = Start(session);
-        Check(state.status == Status::Ready && state.modes == Codes(std::begin(kListed), std::end(kListed)) && state.mode == 0xa0 && Changes().empty(),
+        Check(state.status == Status::Ready && state.modes == Codes(std::begin(kOffered), std::end(kOffered)) && state.mode == 0xa0 && Changes().empty(),
             "starting reads the modes and changes nothing");
-        Check(!session.SetMode(0x00) && !session.SetMode(0xab) && !session.SetMode(0xa5) && Changes().empty(), "modes that are not offered are not accepted");
+        Check(!session.SetMode(0x00) && !session.SetMode(0xab) && !session.SetMode(0xa1) && !session.SetMode(0xa3) && Changes().empty(), "modes that are not offered are not accepted");
         state = Set(session, 0xa0);
         Check(Has(state.message, L"already") && Changes().empty(), "the active mode is not sent again");
-        state = Set(session, 0xa3);
-        Check(state.status == Status::Ready && state.mode == 0xa3 && Has(state.message, L"Quiet is active") && Changes() == Codes{ 0xa3 }, "a mode is sent once and read back");
-        Check(Has(session.Stop(false), L"Returned to Balanced") && g_firmware.mode == 0xa0 && Changes() == Codes({ 0xa3, 0xa0 }), "stopping returns to the earlier mode");
+        state = Set(session, 0xa2);
+        Check(state.status == Status::Ready && state.mode == 0xa2 && Has(state.message, L"Cool is active") && Changes() == Codes{ 0xa2 }, "a mode is sent once and read back");
+        Check(Has(session.Stop(false), L"Returned to Balanced") && g_firmware.mode == 0xa0 && Changes() == Codes({ 0xa2, 0xa0 }), "stopping returns to the earlier mode");
         Check(!session.Active() && session.State().status == Status::Off, "and control is off");
     }
     g_firmware.Reset();
@@ -93,7 +94,7 @@ void TestSession() {
         Set(session, 0xa4);
         Check(session.Stop(true).empty() && g_firmware.mode == 0xa4 && Changes() == Codes{ 0xa4 }, "keep: the new mode stays");
         Start(session);
-        Set(session, 0xa1);
+        Set(session, 0xa2);
         g_firmware.mode = 0xab; // Another program turned G-Mode on.
         Check(Has(session.Stop(false), L"G-Mode was kept") && g_firmware.mode == 0xab, "a mode chosen elsewhere is not undone");
     }
@@ -114,13 +115,21 @@ void TestSession() {
         Check(Has(session.Stop(false), L"Balanced") && Changes() == Codes({ 0xa4, 0xa0 }), "a computer that was in Manual mode goes to Balanced, not back to Manual");
     }
     g_firmware.Reset();
+    g_firmware.mode = 0xa3;
+    {
+        ThermalSession session;
+        Check(Start(session).mode == 0xa3 && Changes().empty(), "a mode that is not offered is still shown");
+        Set(session, 0xa4);
+        Check(Has(session.Stop(false), L"Balanced") && Changes() == Codes({ 0xa4, 0xa0 }), "and stopping goes to Balanced instead of it");
+    }
+    g_firmware.Reset();
     {
         ThermalSession session;
         Start(session);
         auto state = Set(session, 0xa4);
         Check(g_firmware.gameShift == 1 && state.mode == 0xa4, "Performance also sets the game shift status, as on the laptop");
-        state = Set(session, 0xa3);
-        Check(state.mode == 0xa3 && Changes() == Codes({ 0xa4, 0xa3 }), "and another mode can follow it");
+        state = Set(session, 0xa2);
+        Check(state.mode == 0xa2 && Changes() == Codes({ 0xa4, 0xa2 }), "and another mode can follow it");
         Set(session, 0xa4);
         Check(Has(session.Stop(false), L"Returned to Balanced") && g_firmware.mode == 0xa0, "and stopping in Performance returns to Balanced");
     }
@@ -141,13 +150,13 @@ void TestSession() {
         ThermalSession session;
         Check(!session.TogglePerformance() && g_firmware.calls.empty(), "without cooling control the key does nothing");
         Start(session);
-        Set(session, 0xa3);
+        Set(session, 0xa2);
         session.TogglePerformance();
         Check(Wait(session).mode == 0xa4, "the key turns Performance on");
         session.TogglePerformance();
-        Check(Wait(session).mode == 0xa3, "and returns to the mode from before");
+        Check(Wait(session).mode == 0xa2, "and returns to the mode from before");
         session.TogglePerformance();
-        Check(!session.TogglePerformance() && Wait(session).mode == 0xa4 && Changes() == Codes({ 0xa3, 0xa4, 0xa3, 0xa4 }), "a press during a change is ignored");
+        Check(!session.TogglePerformance() && Wait(session).mode == 0xa4 && Changes() == Codes({ 0xa2, 0xa4, 0xa2, 0xa4 }), "a press during a change is ignored");
         Check(Has(session.Stop(false), L"Returned to Balanced"), "stopping returns to the mode from before control");
     }
     for (const int start : { 0xa4, 0x00 }) {
@@ -167,35 +176,35 @@ void TestSession() {
     {
         ThermalSession session;
         Start(session);
-        const auto state = Set(session, 0xa3);
-        Check(state.mode == 0xa0 && Has(state.message, L"did not switch to Quiet. It reports Balanced") && Changes() == Codes{ 0xa3 }, "an ignored command is reported and not repeated");
+        const auto state = Set(session, 0xa2);
+        Check(state.mode == 0xa0 && Has(state.message, L"did not switch to Cool. It reports Balanced") && Changes() == Codes{ 0xa2 }, "an ignored command is reported and not repeated");
         session.Stop(false);
-        Check(Changes() == Codes{ 0xa3 }, "nothing to undo after it");
+        Check(Changes() == Codes{ 0xa2 }, "nothing to undo after it");
     }
     g_firmware.Reset();
     {
         ThermalSession session;
         Start(session);
         g_firmware.failModeReadsAfter = 0;
-        auto state = Set(session, 0xa3);
+        auto state = Set(session, 0xa2);
         Check(Has(state.message, L"Nothing was sent") && Changes().empty() && !state.mode, "if the mode cannot be read, nothing is sent");
         g_firmware.failModeReadsAfter = 1; // Works before the command, fails after it.
-        state = Set(session, 0xa3);
-        Check(Has(state.message, L"could not be read") && Changes() == Codes{ 0xa3 }, "an unreadable result is reported");
-        Check(Has(session.Stop(false), L"Could not return") && Changes() == Codes{ 0xa3 }, "a failed return is reported");
+        state = Set(session, 0xa2);
+        Check(Has(state.message, L"could not be read") && Changes() == Codes{ 0xa2 }, "an unreadable result is reported");
+        Check(Has(session.Stop(false), L"Could not return") && Changes() == Codes{ 0xa2 }, "a failed return is reported");
     }
     g_firmware.Reset();
     g_firmware.failModeReadsAfter = 0;
     {
         ThermalSession session;
-        Check(Start(session).status == Status::Failed && !session.SetMode(0xa3) && Changes().empty(), "without a readable mode, control does not start");
+        Check(Start(session).status == Status::Failed && !session.SetMode(0xa2) && Changes().empty(), "without a readable mode, control does not start");
     }
     g_firmware.Reset();
     {
         ThermalSession session;
         Start(session);
         g_firmware.callResult = WBEM_E_FAILED;
-        Set(session, 0xa3);
+        Set(session, 0xa2);
         Check(Changes().empty(), "a WMI failure sends no change");
     }
     for (const auto setup : { +[] { g_firmware.callResult = WBEM_E_ACCESS_DENIED; }, +[] { g_firmware.classExists = false; }, +[] { g_firmware.connects = false; } }) {

@@ -232,7 +232,7 @@ void CoolingPage::Update() {
 
     std::vector<int> modes = state.modes;
     if (modes.empty())
-        std::copy_if(snapshot_.thermalModes.begin(), snapshot_.thermalModes.end(), std::back_inserter(modes), IsAutomaticMode);
+        std::copy_if(snapshot_.thermalModes.begin(), snapshot_.thermalModes.end(), std::back_inserter(modes), IsOfferedMode);
     const HWND list = Item(IDC_COOLING_MODE);
     if (modes != listed_) {
         listed_ = modes;

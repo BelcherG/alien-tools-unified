@@ -11,5 +11,5 @@ bool IsAllowedThermalCall(std::wstring_view method, DWORD args, std::span<const 
     if (method != L"Thermal_Control" || LOBYTE(LOWORD(args)) != 0x01 || HIWORD(args))
         return false;
     const int mode = HIBYTE(LOWORD(args));
-    return IsAutomaticMode(mode) && std::find(listedModes.begin(), listedModes.end(), mode) != listedModes.end();
+    return IsOfferedMode(mode) && std::find(listedModes.begin(), listedModes.end(), mode) != listedModes.end();
 }

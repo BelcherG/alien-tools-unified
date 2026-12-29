@@ -10,10 +10,8 @@ The Cooling page shows the thermal mode and readings. Press **Enable cooling con
 
 | Mode | Power button |
 |---|---|
-| Quiet | Blue |
 | Cool | Cyan |
 | Balanced | Green |
-| Balanced Performance | Yellow |
 | Performance | Red |
 | Manual or unknown | White |
 
@@ -21,6 +19,8 @@ While the Cooling page is open, it also shows the power use of the processor and
 
 - **GPU limit:** what the NVIDIA driver allows. It can move within a mode.
 - **CPU and GPU, highest:** the highest average over 10 seconds, on mains power. Windows cannot read the CPU's limit without a kernel driver, so this shows what a mode allows only after a heavy load in that mode.
+
+Quiet and Balanced Performance are left out at the user's request. If another program sets one of them, the application still shows its name, with blue or yellow on the power button.
 
 G-Mode is left out: on this laptop it has a [lower power limit than Performance](https://patchew.org/linux/20250611-m16-rev-v1-1-72d13bad03c9@gmail.com).
 

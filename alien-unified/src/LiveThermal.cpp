@@ -37,7 +37,7 @@ public:
         const bool supported = control_->Probe(false); // The mode list is still empty, so nothing can be set yet.
         if (supported)
             for (const BYTE mode : control_->powers)
-                if (IsAutomaticMode(mode))
+                if (IsOfferedMode(mode))
                     modes_.push_back(mode);
         if (modes_.empty()) {
             error_ = guard_->AccessDenied() ? L"Windows denied access to the firmware interface."
