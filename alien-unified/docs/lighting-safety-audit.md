@@ -78,7 +78,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 ## Remaining risk
 
 - **Keyboard memory.** No independent description of the keyboard commands was found. The upstream application sends the same ones for normal color changes.
-- **Other lights.** It is unknown whether setting some keys or zones leaves the others as they were.
+- **Other lights.** Setting one key left the other keys as they were. Setting one chassis zone appears to leave the other zones as they were.
 - **Interrupted change.** If a device fails partway, its lights may show anything until the next change or a restart.
 - **Fake devices.** They show what is sent, not how the real controllers react.
 
@@ -90,6 +90,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 2, 2026-12-29: Rear Alienhead to blue | Passed. The status before the first command was all zeros, as assumed. Four reports were sent, all accepted: clear, start, color for light 2, play. The user saw the Alienhead turn blue and reported no problem. Power settings and registry were unchanged |
 | 3, 2026-12-29: both stadium zones | All commands accepted, and each reached the light number it was meant for, but the names were swapped: the user saw light 1 at the bottom and light 0 at the top. Names corrected. Light 0 kept its green when light 1 was set to red afterwards |
 | 4, 2026-12-29: top to red, bottom to light blue, with corrected names | Passed. The user confirmed that both names match the correct locations. No keyboard command had been sent up to this point |
+| 5, 2026-12-29: Esc to red | Passed. First keyboard change: start, status, one key color, end of colors, show, all accepted. Esc turned red, the other keys kept their blue, and Esc and typing still work. Power settings and registry were unchanged |
 
 ## Live test plan (approved, run in stages by the user)
 
