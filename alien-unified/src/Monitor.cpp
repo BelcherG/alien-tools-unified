@@ -13,6 +13,7 @@ struct Monitor::Shared {
     HWND window = nullptr;
     UINT message = 0;
     UINT intervalMs = kDefaultIntervalMs;
+    std::shared_ptr<std::atomic<bool>> readPower;
     HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
     std::mutex lock;
@@ -39,6 +40,7 @@ bool Monitor::Start(std::function<std::unique_ptr<HardwareReader>()> createReade
     shared_->window = window;
     shared_->message = message;
     shared_->intervalMs = intervalMs;
+    shared_->readPower = readPower_;
     auto* parameter = new std::shared_ptr<Shared>(shared_);
     thread_ = shared_->stop ? CreateThread(nullptr, 0, Run, parameter, 0, nullptr) : nullptr;
     if (!thread_) {
@@ -88,6 +90,8 @@ DWORD WINAPI Monitor::Run(void* parameter) {
             DWORD wait = 0;
             while (WaitForSingleObject(shared.stop, wait) == WAIT_TIMEOUT) {
                 auto& polling = snapshot.polling;
+                snapshot.wantPower = shared.readPower->load();
+                snapshot.power.reset();
                 const bool ok = reader->Poll(snapshot);
                 for (auto& fan : snapshot.fans)
                     fan.highestRpm = (std::max)(fan.highestRpm, fan.rpm.value_or(0));

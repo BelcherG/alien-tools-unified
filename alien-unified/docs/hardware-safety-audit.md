@@ -54,6 +54,15 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 | `GetThermalInfo2`, `SetThermalControl2` | all | Desktop interface |
 | `Thermal_Information` | all others | Not needed, or documented as unknown (0x01, 0x07) |
 
+## Power readings
+
+`PowerReader` runs only while the Cooling page is selected, because watching the graphics card can keep it awake. It uses no firmware calls and needs no administrator rights.
+
+| Source | Calls | Changes anything |
+|---|---|---|
+| Windows performance counter `Energy Meter(RAPL_Package0_PKG)` | Read | No |
+| NVIDIA driver library `nvml.dll`, loaded only from System32 | `nvmlInit_v2`, `nvmlDeviceGetHandleByIndex_v2`, `nvmlDeviceGetPowerUsage`, `nvmlDeviceGetEnforcedPowerLimit`, `nvmlShutdown` | No. The functions that set limits are never looked up |
+
 ## Safeguards
 
 1. **Interface.** The window receives plain data (`HardwareSnapshot`). `HardwareReader` has only `Connect` and `Poll`. The SDK object is private to `LiveReader.cpp`.

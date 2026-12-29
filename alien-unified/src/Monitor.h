@@ -1,6 +1,7 @@
 #pragma once
 #include "HardwareReader.h"
 
+#include <atomic>
 #include <functional>
 
 // Runs a HardwareReader on its own thread, so slow firmware calls never block the window.
@@ -20,6 +21,7 @@ public:
         UINT intervalMs = kDefaultIntervalMs);
     void Stop(); // Waits a few seconds at most.
     HardwareSnapshot Latest() const;
+    void ReadPower(bool on) { readPower_->store(on); } // Off at first.
 
 private:
     struct Shared;
@@ -27,4 +29,5 @@ private:
 
     std::shared_ptr<Shared> shared_;
     HANDLE thread_ = nullptr;
+    std::shared_ptr<std::atomic<bool>> readPower_ = std::make_shared<std::atomic<bool>>(false);
 };

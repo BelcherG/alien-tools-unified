@@ -2,7 +2,7 @@
 #include <functional>
 #include <memory>
 
-#include "HardwareReader.h"
+#include "PowerRecord.h"
 #include "ThermalSession.h"
 
 // The color that stands for a thermal mode on the power button.
@@ -22,10 +22,14 @@ public:
         std::function<std::wstring()> resumeBlocked;                // The same, for turning it on at startup.
         std::function<void()> controlChanged;                       // Cooling control went on or off.
         std::function<void()> restartAsAdministrator;
+        std::wstring powerFile;                  // Where the measured power is kept; empty if it is not.
         std::function<void()> modeLightsChanged; // The user turned the mode lights on or off.
     };
 
-    CoolingPage(HINSTANCE instance, Actions actions) : instance_(instance), actions_(std::move(actions)) {}
+    CoolingPage(HINSTANCE instance, Actions actions) : instance_(instance), actions_(std::move(actions)) {
+        if (!actions_.powerFile.empty())
+            power_.Load(actions_.powerFile);
+    }
     CoolingPage(const CoolingPage&) = delete;
     CoolingPage& operator=(const CoolingPage&) = delete;
 
@@ -49,6 +53,7 @@ private:
     bool CreateControls();
     void Layout();
     void Update();
+    void UpdatePower();
     void ToggleControl();
     void Apply();
     void StartControl();
@@ -58,6 +63,7 @@ private:
     Actions actions_;
     ThermalSession session_;
     HardwareSnapshot snapshot_;
+    PowerRecord power_;
     std::vector<int> listed_;  // Modes in the list, in the same order.
     bool keyAvailable_ = false;
     std::wstring lastOutcome_; // What happened when control was last stopped.

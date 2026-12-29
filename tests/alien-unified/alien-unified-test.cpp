@@ -9,6 +9,8 @@
 #include "FakeHid.h"
 #include "HardwareReader.h"
 #include "Monitor.h"
+#include "PowerReader.h"
+#include "PowerRecord.h"
 #include "FirmwareFilter.h"
 #include "Report.h"
 #include "RgbDetection.h"
@@ -246,6 +248,50 @@ void TestMonitor() {
     Check(monitor.Latest().status == MonitorStatus::Disabled && !monitor.Latest().polling.polls, "a disabled reader never polls");
 }
 
+void TestPower() {
+    puts("\n[power by thermal mode]");
+    PowerRecord record;
+    HardwareSnapshot s;
+    const auto feed = [&](int mode, PowerReading power, int count = 1) {
+        bool changed = false;
+        for (int i = 0; i < count; ++i) {
+            ++s.polling.polls;
+            s.thermalMode = mode;
+            s.power = power;
+            changed |= record.Add(s);
+        }
+        return changed;
+    };
+    Check(!feed(0xa0, { 80, 100, 140, true }, 5) && record.Modes().empty(), "nothing is recorded before the window is full");
+    Check(feed(0xa0, { 80, 100, 140, true }) && record.Modes().at(0xa0) == ModePower{ 80, 100, 140, 140 }, "then the averages and the limit are");
+    Check(!record.Add(s), "a repeated snapshot does not count twice");
+    feed(0xa0, { 180, 100, 150, true });
+    Check(record.Modes().at(0xa0) == ModePower{ 100, 100, 140, 150 }, "a short peak only counts as part of the average");
+    Check(!feed(0xa4, { 300, 300, 300, true }, 5) && record.Modes().size() == 1, "readings just after a change of mode are left out");
+    Check(!feed(0xa0, { 20, 10, 60, false }, 20) && record.Modes().at(0xa0).gpuLimitLow == 140, "readings on battery are left out");
+    s.power.reset();
+    ++s.polling.polls;
+    Check(!record.Add(s), "no reading changes nothing");
+    feed(0xa3, { {}, 70, {}, true }, 6);
+    Check(record.Modes().at(0xa3) == ModePower{ 0, 70, 0, 0 }, "missing values stay unknown");
+    PowerRecord copy;
+    copy.Parse(record.Format());
+    Check(copy.Modes() == record.Modes(), "the record is saved and loaded");
+    copy.Parse("AlienTools Unified power 1\nmode 160 50 60 70 80\nmode 161 5\nmode 999 1 1 1 1\nmode 162 -5 1 1 1\nmode 163 1 1 9 2\n");
+    Check(copy.Modes().size() == 1 && copy.Modes().at(0xa0) == ModePower{ 50, 60, 70, 80 }, "damaged lines are ignored");
+
+    Monitor monitor;
+    monitor.Start([] { return CreateSimulatedReader(Simulation::Normal); }, nullptr, 0, 20);
+    Sleep(200);
+    const bool before = monitor.Latest().power.has_value();
+    monitor.ReadPower(true);
+    Sleep(200);
+    const auto during = monitor.Latest().power;
+    monitor.ReadPower(false);
+    Sleep(200);
+    Check(!before && during && PowerText(*during) == L"CPU 80 W, GPU 135 W (limit 140 W)" && !monitor.Latest().power, "power is read only on request");
+}
+
 void TestIdentity() {
     puts("\n[computer name]");
     const string text = string("\x00\x05\x00\x00\x01", 5) + string("Vendor\0\0", 8)
@@ -262,6 +308,8 @@ void TestIdentity() {
 
 } // namespace
 
+std::unique_ptr<PowerReader> CreateLivePowerReader() { return nullptr; } // The tests never ask for it.
+
 int main() {
     TestIdentity();
     TestAllowList();
@@ -270,6 +318,7 @@ int main() {
     TestRgb();
     TestReport();
     TestMonitor();
+    TestPower();
     RunLightingTests(Check);
     RunThermalTests(Check);
     printf("\nfailures: %d\n", g_failures);

@@ -14,6 +14,7 @@ namespace {
 
 constexpr wchar_t kClass[] = L"AlienToolsUnified.CoolingPage";
 constexpr UINT kStateMessage = WM_APP + 1;
+constexpr wchar_t kPowerNote[] = L"Windows cannot read the CPU's own limit. Run something heavy in each mode to measure what it allows. Measured while this page is open and the laptop is plugged in.";
 
 } // namespace
 
@@ -108,8 +109,18 @@ bool CoolingPage::CreateControls() {
         && add(WC_BUTTONW, L"&Keep this mode after closing", checkbox, IDC_COOLING_KEEP)
         && add(WC_BUTTONW, L"Show the mode as the color of the po&wer button", checkbox, IDC_COOLING_LIGHTS)
         && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_LIGHTSNOTE)
+        && add(WC_LISTVIEWW, L"Power by thermal mode", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_NOSORTHEADER, IDC_COOLING_POWER)
+        && add(WC_STATICW, kPowerNote, SS_LEFT | SS_NOPREFIX, IDC_COOLING_POWERNOTE)
         && add(WC_BUTTONW, L"&Restart as administrator", button, IDC_COOLING_ADMIN)))
         return false;
+    ListView_SetExtendedListViewStyle(Item(IDC_COOLING_POWER), LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    const wchar_t* titles[] = { L"Thermal mode", L"CPU, highest", L"GPU, highest", L"GPU limit" };
+    for (int i = 0; i < 4; ++i) {
+        LVCOLUMNW column{ LVCF_TEXT | LVCF_SUBITEM };
+        column.pszText = const_cast<wchar_t*>(titles[i]);
+        column.iSubItem = i;
+        ListView_InsertColumn(Item(IDC_COOLING_POWER), i, &column);
+    }
     Button_SetElevationRequiredState(Item(IDC_COOLING_ADMIN), TRUE);
     Update();
     return true;
@@ -137,8 +148,8 @@ void CoolingPage::Layout() {
     place(IDC_COOLING_ENABLE, 0, y, button, row);
     place(IDC_COOLING_STATUS, button + gap, y, width - button - gap, scale(54));
     y += scale(62);
-    place(IDC_COOLING_READINGS, 0, y, width, scale(76));
-    y += scale(84);
+    place(IDC_COOLING_READINGS, 0, y, width, scale(92));
+    y += scale(100);
     place(IDC_COOLING_MODELABEL, 0, y, label, row);
     place(IDC_COOLING_MODE, label, y + scale(2), scale(220), scale(300)); // The height includes the open list.
     place(IDC_COOLING_APPLY, label + scale(220) + gap, y, scale(130), row);
@@ -147,9 +158,14 @@ void CoolingPage::Layout() {
     y += scale(24) + gap;
     place(IDC_COOLING_LIGHTS, 0, y, width, scale(24));
     y += scale(26);
-    place(IDC_COOLING_LIGHTSNOTE, scale(18), y, width - scale(18), scale(54));
-    y += scale(54) + gap;
-    place(IDC_COOLING_ADMIN, 0, y, scale(210), row);
+    place(IDC_COOLING_LIGHTSNOTE, scale(18), y, width - scale(18), scale(36));
+    y += scale(36) + gap;
+    place(IDC_COOLING_ADMIN, 0, y, scale(210), row); // Shown instead of the list.
+    const int note = scale(36), list = static_cast<int>(client.bottom) - y - note - 2 * gap;
+    place(IDC_COOLING_POWER, 0, y, (std::min)(width, scale(520)), (std::min)(list, scale(142)));
+    place(IDC_COOLING_POWERNOTE, 0, y + (std::min)(list, scale(142)) + gap, width, note);
+    for (int i = 0; i < 4; ++i)
+        ListView_SetColumnWidth(Item(IDC_COOLING_POWER), i, scale(i ? 105 : 160));
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
@@ -178,6 +194,8 @@ std::optional<int> CoolingPage::DisplayedMode() const {
 
 void CoolingPage::SetSnapshot(const HardwareSnapshot& snapshot) {
     snapshot_ = snapshot;
+    if (power_.Add(snapshot) && !actions_.powerFile.empty() && !power_.Save(actions_.powerFile))
+        Log::Warning(std::format(L"The measured power could not be saved ({}).", GetLastError()));
     Update();
 }
 
@@ -209,7 +227,8 @@ void CoolingPage::Update() {
     setText(IDC_COOLING_READINGS, L"Current mode: " + (mode ? ThermalModeName(*mode) : std::wstring(L"unknown"))
         + (!session_.Active() ? L".  Fn+F1 works while cooling control is on.\n" : keyAvailable_ ? L".  Fn+F1 turns Performance on and off.\n"
             : L".  Fn+F1 is used by another program.\n")
-        + L"Temperatures: " + (temperatures.empty() ? L"not available" : temperatures) + L"\nFans: " + (fans.empty() ? L"not available" : fans));
+        + L"Temperatures: " + (temperatures.empty() ? L"not available" : temperatures) + L"\nFans: " + (fans.empty() ? L"not available" : fans)
+        + (snapshot_.power ? L"\nPower: " + PowerText(*snapshot_.power) : std::wstring()));
 
     std::vector<int> modes = state.modes;
     if (modes.empty())
@@ -232,7 +251,36 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
         + L"Works while lighting control is on; turning this on enables it.");
-    EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
+    const bool needsAdministrator = snapshot_.status == MonitorStatus::NeedsAdministrator;
+    EnableWindow(Item(IDC_COOLING_ADMIN), needsAdministrator);
+    ShowWindow(Item(IDC_COOLING_ADMIN), needsAdministrator ? SW_SHOWNA : SW_HIDE);
+    for (const int id : { IDC_COOLING_POWER, IDC_COOLING_POWERNOTE })
+        ShowWindow(Item(id), needsAdministrator ? SW_HIDE : SW_SHOWNA);
+    UpdatePower();
+}
+
+void CoolingPage::UpdatePower() {
+    const HWND list = Item(IDC_COOLING_POWER);
+    if (ListView_GetItemCount(list) != static_cast<int>(listed_.size()))
+        ListView_DeleteAllItems(list);
+    const auto watts = [](int value) { return value ? std::format(L"{} W", value) : std::wstring(L"--"); };
+    for (int row = 0; row < static_cast<int>(listed_.size()); ++row) {
+        const auto found = power_.Modes().find(listed_[row]);
+        const ModePower m = found != power_.Modes().end() ? found->second : ModePower{};
+        std::wstring texts[] = { ThermalModeName(listed_[row]), watts(m.cpu), watts(m.gpu),
+            m.gpuLimitLow == m.gpuLimitHigh ? watts(m.gpuLimitHigh) : std::format(L"{} to {} W", m.gpuLimitLow, m.gpuLimitHigh) };
+        if (row >= ListView_GetItemCount(list)) {
+            LVITEMW item{ LVIF_TEXT, row };
+            item.pszText = texts[0].data();
+            ListView_InsertItem(list, &item);
+        }
+        for (int i = 0; i < 4; ++i) {
+            wchar_t old[64]{};
+            ListView_GetItemText(list, row, i, old, 64);
+            if (texts[i] != old) // Avoids flicker.
+                ListView_SetItemText(list, row, i, texts[i].data());
+        }
+    }
 }
 
 void CoolingPage::ToggleControl() {

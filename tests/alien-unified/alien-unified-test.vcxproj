@@ -84,6 +84,7 @@
     <ClCompile Include="..\..\alien-unified\src\Log.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Monitor.cpp" />
     <ClCompile Include="..\..\alien-unified\src\FirmwareFilter.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\PowerRecord.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Report.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedLighting.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedReader.cpp" />

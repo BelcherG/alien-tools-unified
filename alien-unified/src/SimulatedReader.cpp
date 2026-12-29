@@ -52,6 +52,12 @@ public:
         s.fans[2].rpm = value(fail, 0);
         s.fans[3].rpm = value(fail || partial, 0);
         s.thermalMode = value(fail || partial, g_simulatedThermalMode);
+        if (s.wantPower && !fail) {
+            const int mode = g_simulatedThermalMode; // Made-up limits, reached by the CPU.
+            const int cpu = mode == 0xa3 ? 45 : mode == 0xa2 ? 65 : mode == 0xa0 ? 80 : mode == 0xa1 ? 100 : 120;
+            const int limit = mode == 0xa3 ? 80 : mode == 0xa2 ? 115 : mode == 0xa0 ? 140 : mode == 0xa1 ? 150 : 175;
+            s.power = PowerReading{ cpu, value(partial, limit - 5), value(partial, limit), true };
+        }
         if (fail || partial)
             AddError(s, fail ? L"Simulated: every reading failed." : L"Simulated: some readings failed.");
         return !fail;

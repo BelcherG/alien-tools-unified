@@ -103,6 +103,10 @@
     <ClCompile Include="src\FirmwareFilter.cpp">
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="src\PowerReader.cpp">
+      <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="src\PowerRecord.cpp" />
     <ClCompile Include="src\Report.cpp" />
     <ClCompile Include="src\RgbDetection.cpp">
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
@@ -135,6 +139,8 @@
     <ClInclude Include="src\Log.h" />
     <ClInclude Include="src\Monitor.h" />
     <ClInclude Include="src\FirmwareFilter.h" />
+    <ClInclude Include="src\PowerReader.h" />
+    <ClInclude Include="src\PowerRecord.h" />
     <ClInclude Include="src\Report.h" />
     <ClInclude Include="src\resource.h" />
     <ClInclude Include="src\RgbDetection.h" />

@@ -34,6 +34,13 @@ struct FanSensor {
     int highestRpm = 0;        // Measured since monitoring started.
 };
 
+struct PowerReading { // In watts.
+    std::optional<int> cpu; // The whole processor package.
+    std::optional<int> gpu;
+    std::optional<int> gpuLimit; // What the driver allows at this moment.
+    bool pluggedIn = false;
+};
+
 struct RgbController {
     WORD vendorId = 0;
     WORD productId = 0;
@@ -66,6 +73,8 @@ struct HardwareSnapshot {
     std::vector<FanSensor> fans;
     std::vector<int> thermalModes; // Codes the firmware lists as supported.
     std::optional<int> thermalMode;
+    bool wantPower = false; // Set by Monitor: read power in the next poll.
+    std::optional<PowerReading> power;
     std::vector<RgbController> rgb;
 
     PollingStats polling;

@@ -35,8 +35,8 @@
 namespace {
 
 // Layout, in pixels at 96 DPI.
-constexpr int kDefaultWidth = 960, kDefaultHeight = 600;
-constexpr int kMinWidth = 720, kMinHeight = 560;
+constexpr int kDefaultWidth = 960, kDefaultHeight = 740;
+constexpr int kMinWidth = 720, kMinHeight = 700;
 constexpr int kBannerHeight = 76;
 constexpr int kNavWidth = 168, kNavButtonHeight = 40;
 constexpr int kGap = 8;
@@ -336,6 +336,8 @@ bool ShellWindow::CreateCoolingPage() {
         };
 #endif
     }
+    if (const auto& logs = Log::Directory(); !logs.empty() && !simulation_)
+        actions.powerFile = logs.substr(0, logs.find_last_of(L'\\')) + L"\\power.txt";
     cooling_ = std::make_unique<CoolingPage>(instance_, std::move(actions));
     return cooling_->Create(window_);
 }
@@ -491,6 +493,7 @@ void ShellWindow::Layout() {
 
 void ShellWindow::SelectPage(Page page) {
     page_ = page;
+    monitor_.ReadPower(page == Page::Cooling);
     const int selected = static_cast<int>(page);
     CheckRadioButton(window_, IDC_NAV_FIRST, IDC_NAV_FIRST + kPageCount - 1, IDC_NAV_FIRST + selected);
     for (int i = 0; i < kPageCount; ++i)

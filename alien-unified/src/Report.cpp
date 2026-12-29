@@ -39,6 +39,10 @@ std::wstring FanSpeedText(const FanSensor& fan) {
     return Value(fan.rpm, L" RPM") + (fan.highestRpm ? std::format(L" (highest {})", fan.highestRpm) : std::wstring());
 }
 
+std::wstring PowerText(const PowerReading& power) {
+    return L"CPU " + Value(power.cpu, L" W") + L", GPU " + Value(power.gpu, L" W") + (power.gpuLimit ? std::format(L" (limit {} W)", *power.gpuLimit) : std::wstring());
+}
+
 std::wstring StatusText(MonitorStatus status) {
     switch (status) {
     case MonitorStatus::Disabled: return L"Off. Hardware access is not enabled in this build.";

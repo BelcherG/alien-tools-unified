@@ -67,7 +67,7 @@ void WaitForPreviousCopy() {
 }
 
 int Run(HINSTANCE instance, int showCommand) {
-    const INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_STANDARD_CLASSES };
+    const INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES };
     InitCommonControlsEx(&controls);
 
     ShellWindow shell(SimulationFromCommandLine(), RestoreLighting());

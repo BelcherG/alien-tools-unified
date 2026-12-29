@@ -8,6 +8,7 @@
 
 #include "Log.h"
 #include "FirmwareFilter.h"
+#include "PowerReader.h"
 #include "RgbDetection.h"
 #include "SystemIdentity.h"
 
@@ -105,6 +106,12 @@ public:
         for (size_t i = 0; i < s.fans.size(); ++i)
             note(s.fans[i].rpm = Valid(control_->GetFanRPM(static_cast<int>(i)), 0));
         note(s.thermalMode = Valid(control_->GetPower(true), 0));
+        if (!s.wantPower)
+            power_.reset(); // Lets the graphics card sleep.
+        else if (!power_)
+            power_ = CreateLivePowerReader();
+        else
+            s.power = power_->Read();
         if (!all)
             AddError(s, guard_->LastError() != S_OK
                 ? std::format(L"A reading failed (0x{:08X}).", static_cast<unsigned>(guard_->LastError()))
@@ -183,6 +190,7 @@ private:
     }
 
     bool comReady_ = false;
+    std::unique_ptr<PowerReader> power_;
     std::unique_ptr<AlienFan_SDK::Control> control_;
     FirmwareFilter* guard_ = nullptr; // Owned by control_.
     std::vector<int> sensorIndex_; // SDK index of each entry in temperatures.

@@ -17,6 +17,11 @@ The Cooling page shows the thermal mode and readings. Press **Enable cooling con
 | Performance | Red |
 | Manual or unknown | White |
 
+While the Cooling page is open, it also shows the power use of the processor and graphics card, and records per thermal mode, in `%LOCALAPPDATA%\AlienToolsUnified\power.txt`:
+
+- **GPU limit:** what the NVIDIA driver allows. It can move within a mode.
+- **CPU and GPU, highest:** the highest average over 10 seconds, on mains power. Windows cannot read the CPU's limit without a kernel driver, so this shows what a mode allows only after a heavy load in that mode.
+
 G-Mode is left out: on this laptop it has a [lower power limit than Performance](https://patchew.org/linux/20250611-m16-rev-v1-1-72d13bad03c9@gmail.com).
 
 To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
@@ -70,6 +75,8 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 | `src/SimulatedThermal.cpp` | Thermal modes for testing |
 | `src/ThermalSession.*` | Runs cooling control on its own thread while it is enabled |
 | `src/CoolingPage.*` | Cooling page |
+| `src/PowerReader.*` | Reads power use from Windows and the NVIDIA driver |
+| `src/PowerRecord.*` | What was measured in each thermal mode |
 | `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
