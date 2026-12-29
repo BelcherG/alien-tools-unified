@@ -1,0 +1,245 @@
+#include "LightingPage.h"
+
+#include <windowsx.h>
+#include <commctrl.h>
+#include <commdlg.h>
+
+#include <algorithm>
+#include <format>
+
+#include "Log.h"
+#include "resource.h"
+
+namespace {
+
+constexpr wchar_t kClass[] = L"AlienToolsUnified.LightingPage";
+constexpr UINT kStateMessage = WM_APP + 1;
+
+} // namespace
+
+LightingPage::LightingPage(const GraphicsFactories& factories, HINSTANCE instance, Actions actions)
+    : instance_(instance), actions_(std::move(actions)), map_(factories, LoadLightMap(instance)) {
+    std::fill(std::begin(customColors_), std::end(customColors_), RGB(255, 255, 255));
+}
+
+bool LightingPage::Create(HWND parent) {
+    WNDCLASSEXW wc{ sizeof(wc) };
+    wc.lpfnWndProc = WindowProc;
+    wc.hInstance = instance_;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    wc.lpszClassName = kClass;
+    if (!RegisterClassExW(&wc) || !LightMapView::RegisterWindowClass(instance_))
+        return false;
+    // WS_EX_CONTROLPARENT: Tab moves through the controls inside.
+    CreateWindowExW(WS_EX_CONTROLPARENT, kClass, L"Lighting controls", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 0, 0, parent, nullptr, instance_, this);
+    return window_ != nullptr;
+}
+
+LRESULT CALLBACK LightingPage::WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_NCCREATE) {
+        auto* self = static_cast<LightingPage*>(reinterpret_cast<CREATESTRUCTW*>(lParam)->lpCreateParams);
+        self->window_ = window;
+        SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+    }
+    auto* self = reinterpret_cast<LightingPage*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    return self ? self->Handle(message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
+}
+
+LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+    case WM_CREATE:
+        return CreateControls() ? 0 : -1;
+    case WM_SIZE:
+        Layout();
+        return 0;
+    case kStateMessage:
+        Update();
+        return 0;
+    case WM_CTLCOLORSTATIC:
+        SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
+        SetBkColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOW));
+        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+    case WM_DRAWITEM:
+        DrawSwatch(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
+        return TRUE;
+    case WM_HSCROLL:
+        Update(); // Shows the new brightness; nothing is sent.
+        return 0;
+    case WM_COMMAND:
+        if (HIWORD(wParam) != BN_CLICKED)
+            break;
+        switch (LOWORD(wParam)) {
+        case IDC_LIGHTING_ENABLE: ToggleControl(); return 0;
+        case IDC_LIGHTING_KEYBOARD: map_.SelectAll(LightDevice::Keyboard); return 0;
+        case IDC_LIGHTING_CHASSIS: map_.SelectAll(LightDevice::Chassis); return 0;
+        case IDC_LIGHTING_CLEAR: map_.ClearSelection(); return 0;
+        case IDC_LIGHTING_COLOR: PickColor(); return 0;
+        case IDC_LIGHTING_APPLY: Apply(false); return 0;
+        case IDC_LIGHTING_SETBRIGHT: Apply(true); return 0;
+        }
+        break;
+    case WM_NCDESTROY: {
+        const HWND window = window_;
+        SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+        window_ = nullptr;
+        return DefWindowProcW(window, message, wParam, lParam);
+    }
+    }
+    return DefWindowProcW(window_, message, wParam, lParam);
+}
+
+bool LightingPage::CreateControls() {
+    const auto add = [&](const wchar_t* type, const wchar_t* text, DWORD style, int id) {
+        return CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, window_,
+                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr) != nullptr;
+    };
+    const DWORD button = WS_TABSTOP | BS_PUSHBUTTON;
+    const bool ok = add(WC_BUTTONW, L"", button, IDC_LIGHTING_ENABLE)
+        && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_LIGHTING_STATUS)
+        && map_.Create(window_, IDC_LIGHTING_MAP, [this] { Update(); })
+        && add(WC_BUTTONW, L"All &keyboard", button, IDC_LIGHTING_KEYBOARD)
+        && add(WC_BUTTONW, L"All c&hassis", button, IDC_LIGHTING_CHASSIS)
+        && add(WC_BUTTONW, L"Clear selectio&n", button, IDC_LIGHTING_CLEAR)
+        && add(WC_BUTTONW, L"Choose colo&r...", button, IDC_LIGHTING_COLOR)
+        && add(WC_STATICW, L"", SS_OWNERDRAW, IDC_LIGHTING_SWATCH)
+        && add(WC_BUTTONW, L"&Apply color", button, IDC_LIGHTING_APPLY)
+        && add(TRACKBAR_CLASSW, L"Brightness", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, IDC_LIGHTING_BRIGHTNESS)
+        && add(WC_BUTTONW, L"", button, IDC_LIGHTING_SETBRIGHT);
+    if (!ok)
+        return false;
+    SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
+    SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPAGESIZE, 0, 10);
+    SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPOS, TRUE, 100);
+    Update();
+    return true;
+}
+
+void LightingPage::SetFont(HFONT font) {
+    for (HWND child = GetWindow(window_, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+        SetWindowFont(child, font, TRUE);
+    Layout(); // The DPI may have changed too.
+}
+
+void LightingPage::Layout() {
+    if (!Item(IDC_LIGHTING_SETBRIGHT))
+        return;
+    RECT client{};
+    GetClientRect(window_, &client);
+    const int dpi = static_cast<int>(GetDpiForWindow(window_));
+    const auto scale = [dpi](int value) { return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI); };
+    const int left = scale(20), width = (std::max)(static_cast<int>(client.right) - 2 * left, 0), gap = scale(8), row = scale(30);
+    const auto place = [&](int id, int x, int y, int w, int h) {
+        SetWindowPos(Item(id), nullptr, left + x, y, (std::max)(w, 0), (std::max)(h, 0), SWP_NOZORDER | SWP_NOACTIVATE);
+    };
+    const int column = (width - 2 * gap) / 3;
+    const int enable = scale(170);
+    place(IDC_LIGHTING_ENABLE, 0, 0, enable, row);
+    place(IDC_LIGHTING_STATUS, enable + gap, 0, width - enable - gap, scale(36));
+
+    const int mapTop = scale(42), rows = 3 * row + 3 * gap;
+    place(IDC_LIGHTING_MAP, 0, mapTop, width, client.bottom - mapTop - rows - gap);
+    int y = client.bottom - rows;
+    place(IDC_LIGHTING_KEYBOARD, 0, y, column, row);
+    place(IDC_LIGHTING_CHASSIS, column + gap, y, column, row);
+    place(IDC_LIGHTING_CLEAR, 2 * (column + gap), y, column, row);
+    y += row + gap;
+    place(IDC_LIGHTING_COLOR, 0, y, column, row);
+    place(IDC_LIGHTING_SWATCH, column + gap, y, column, row);
+    place(IDC_LIGHTING_APPLY, 2 * (column + gap), y, column, row);
+    y += row + gap;
+    place(IDC_LIGHTING_BRIGHTNESS, 0, y, 2 * column + gap, row);
+    place(IDC_LIGHTING_SETBRIGHT, 2 * (column + gap), y, column, row);
+    RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+void LightingPage::Update() {
+    if (!Item(IDC_LIGHTING_SETBRIGHT))
+        return;
+    const auto setText = [&](int id, const std::wstring& text) { // Avoids flicker and repeated screen reader events.
+        wchar_t old[512]{};
+        GetWindowTextW(Item(id), old, 512);
+        if (text != old)
+            SetWindowTextW(Item(id), text.c_str());
+    };
+    const LightingState state = session_.State();
+    const bool ready = state.status == LightingState::Status::Ready;
+    const auto selection = map_.SelectedLights();
+    const auto sendable = [&](const LightKey& light) { return state.available[static_cast<int>(light.first)]; };
+
+    setText(IDC_LIGHTING_ENABLE, session_.Active() ? L"S&top lighting control" : L"&Enable lighting control");
+    EnableWindow(Item(IDC_LIGHTING_ENABLE), actions_.create != nullptr && !map_.Empty());
+    setText(IDC_LIGHTING_STATUS, (session_.Active() ? state.message
+        : actions_.create ? L"Off. No light can be changed. Current colors are unknown: the lights cannot be read."
+                          : L"Preview only. This version cannot send colors yet.") + L"\n" + map_.SelectionText() + L".");
+    // A focused button that becomes disabled would leave the keyboard user nowhere.
+    const auto enable = [&](int id, bool on) {
+        if (!on && GetFocus() == Item(id) && !session_.Active())
+            ::SetFocus(Item(IDC_LIGHTING_ENABLE));
+        EnableWindow(Item(id), on);
+    };
+    enable(IDC_LIGHTING_APPLY, ready && std::any_of(selection.begin(), selection.end(), sendable));
+    enable(IDC_LIGHTING_SETBRIGHT, ready);
+    setText(IDC_LIGHTING_SETBRIGHT, std::format(L"Apply &brightness ({}%)", SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_GETPOS, 0, 0)));
+    setText(IDC_LIGHTING_SWATCH, std::format(L"#{:02X}{:02X}{:02X}", GetRValue(color_), GetGValue(color_), GetBValue(color_)));
+    map_.SetColors(state.colors);
+}
+
+void LightingPage::ToggleControl() {
+    if (session_.Active()) {
+        session_.Stop();
+        Log::Info(L"Lighting control stopped by the user.");
+    } else {
+        if (const auto reason = actions_.blocked(); !reason.empty()) {
+            Log::Warning(L"Lighting control not started: " + reason);
+            MessageBoxW(window_, reason.c_str(), L"AlienTools Unified", MB_OK | MB_ICONWARNING);
+            return;
+        }
+        Log::Info(L"Lighting control enabled by the user.");
+        session_.Start(actions_.create, window_, kStateMessage);
+    }
+    Update();
+    actions_.controlChanged();
+}
+
+void LightingPage::PickColor() {
+    CHOOSECOLORW dialog{ sizeof(dialog) };
+    dialog.hwndOwner = GetAncestor(window_, GA_ROOT);
+    dialog.rgbResult = color_;
+    dialog.lpCustColors = customColors_;
+    dialog.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (!ChooseColorW(&dialog))
+        return;
+    color_ = dialog.rgbResult;
+    Update();
+    InvalidateRect(Item(IDC_LIGHTING_SWATCH), nullptr, TRUE);
+}
+
+void LightingPage::Apply(bool brightness) {
+    LightingCommand command;
+    if (brightness) {
+        command.brightness = static_cast<int>(SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_GETPOS, 0, 0));
+    } else {
+        const auto state = session_.State();
+        for (const auto& light : map_.SelectedLights())
+            if (state.available[static_cast<int>(light.first)])
+                command.lights.push_back(light);
+        command.color = LightColor{ GetRValue(color_), GetGValue(color_), GetBValue(color_) };
+    }
+    session_.Send(std::move(command));
+    Update();
+}
+
+void LightingPage::DrawSwatch(const DRAWITEMSTRUCT& item) const {
+    const HBRUSH brush = CreateSolidBrush(color_);
+    FillRect(item.hDC, &item.rcItem, brush);
+    DeleteObject(brush);
+    FrameRect(item.hDC, &item.rcItem, GetSysColorBrush(COLOR_WINDOWTEXT));
+    const int luminance = (299 * GetRValue(color_) + 587 * GetGValue(color_) + 114 * GetBValue(color_)) / 1000;
+    SetBkMode(item.hDC, TRANSPARENT);
+    SetTextColor(item.hDC, luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255));
+    wchar_t text[16]{};
+    GetWindowTextW(item.hwndItem, text, 16);
+    RECT area = item.rcItem;
+    DrawTextW(item.hDC, text, -1, &area, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}

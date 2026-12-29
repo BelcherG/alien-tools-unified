@@ -1,0 +1,100 @@
+# Lighting safety audit
+
+Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
+
+**Status: nothing has been sent to the laptop.** Default builds do not contain the sending code (`LiveLighting=0`).
+
+## Result
+
+- Colors and brightness can be set with the few commands listed below. A filter in the application refuses everything else.
+- None of the chassis commands used for color is a save command. For chassis brightness and for the keyboard, no source says whether the device keeps the value after a restart.
+- The current colors cannot be read, so the application cannot restore them.
+
+## Devices
+
+| Device | USB ID | Lights |
+|---|---|---|
+| Keyboard | `0D62:D2B0`, SDK API v5 | 90 key lights from `devices.csv` |
+| Chassis | `187C:0551`, SDK API v4 | 0 Rear Stadium Bottom, 1 Rear Stadium Top, 2 Rear Alienhead |
+
+Chassis light 4, the power button, is left out.
+
+## Commands
+
+### Allowed
+
+| Device | Bytes | Purpose |
+|---|---|---|
+| Chassis | `03 21 00 04/01/03 FF FF` | Clear, start and play on slot 0xFFFF. OpenRGB calls it "Non-saved animation slot" |
+| Chassis | `03 27` | One color for a list of lights. OpenRGB notes that it causes a color flash |
+| Chassis | `03 26` | Dimming, 0 to 100% |
+| Keyboard | `CC 94`, `CC 93` | Start of a change, status query |
+| Keyboard | `CC 8C 02`, `CC 8C 13` | Key colors, end of colors |
+| Keyboard | `CC 8B 01 FF` | Show the change |
+| Keyboard | `CC 83 38 9C` | Brightness |
+
+The filter checks the whole report: length, light IDs, counts, value ranges, and that unused bytes are zero.
+
+### Refused
+
+| Bytes | Reason |
+|---|---|
+| Chassis `03 21` with actions 2, 5, 6, 7, or any slot other than 0xFFFF | Saves an animation in the controller, or selects a saved one as default or startup |
+| Chassis `03 22` | Power button and power states |
+| Chassis `03 FF` | Erases the controller's flash memory, according to OpenRGB |
+| Chassis `03 23`, `03 24`; keyboard `CC 80` | Effects. Not needed yet |
+| Anything else | Unknown |
+
+## SDK hazards
+
+| Hazard | Handling |
+|---|---|
+| `WaitForReady` waits forever while the chassis controller is busy | Stops after 2 seconds with an error |
+| Status functions pass an uninitialized buffer, whose first byte must be the report ID | The buffer is prepared before the call |
+| `AlienFXInitialize` opens every HID device until one matches | Only the two USB IDs above can be opened |
+| `SetAction`, `SetPowerAction`, `SaveLightsState` and `SetMultiAction(save)` can write to device memory | Not called, and stopped by the filter |
+| Several functions ignore failed sends | The filter records the first failure, and the device then gets no more commands |
+
+`Mappings`, `FXHelper` and `EventHandler` are not used. No registry key is written.
+
+## Safeguards
+
+1. **Off at start.** The code that can send is created only when the user presses **Enable lighting control**. This lasts until they stop it or close the application.
+2. **Explicit changes.** Commands are sent only by **Apply color** and **Apply brightness**. Enabling, selecting, choosing a color, moving the slider, stopping and closing send nothing.
+3. **Separate interface.** Monitoring uses `HardwareReader` and another copy of the SDK that cannot send.
+4. **Pace.** Chassis commands are at least 60 ms apart, with 1 second after a change is shown. OpenRGB uses the same times because the controller "doesn't like" many commands at once.
+5. **One program at a time.** Control cannot be enabled while `alienrgb-gui.exe` or `AWCC.exe` is running.
+
+## Evidence
+
+`tests/alien-unified` runs the real SDK and application code with fake devices that record every report:
+
+- All 256 command bytes, each with all 256 values of a second byte, for both devices: only the commands above pass.
+- All 65,535 saved chassis slots are refused.
+- The SDK's save, power button and effect functions are stopped. Only allowed commands reached the fake device.
+- A device that is busy, crashed, unplugged or not answering gives an error within 5 seconds of simulated time, and gets nothing more.
+- Opening and closing the devices sends nothing.
+
+## Remaining risk
+
+- **Keyboard memory.** No independent description of the keyboard commands was found. The upstream application sends the same ones for normal color changes.
+- **Other lights.** It is unknown whether setting some keys or zones leaves the others as they were.
+- **Interrupted change.** If a device fails partway, its lights may show anything until the next change or a restart.
+- **Fake devices.** They show what is sent, not how the real controllers react.
+
+## Live test plan (needs approval)
+
+**Before:** close `alienrgb-gui`. Take a photo or note of the current lighting. Build with `-p:LiveLighting=1` to a separate folder. Administrator rights are not needed.
+
+| Step | Action | Expected |
+|---|---|---|
+| 1 | Enable lighting control, wait 10 seconds | No light changes |
+| 2 | Rear Alienhead to blue | It turns blue. Note what the other zones do |
+| 3 | Rear Stadium Top, then Bottom, to red and green | The right zone changes each time |
+| 4 | Esc to red | Esc turns red. Note what the other keys do |
+| 5 | All keyboard to white | All keys turn white |
+| 6 | Brightness 50%, then 100% | Both devices dim, then return. The power button does not change |
+| 7 | Stop lighting control and close | No light changes |
+| 8 | Restart the computer | Note which colors and brightness appear. This shows whether anything was kept |
+
+**Stop at once** if the power button changes, a wrong light changes, an error appears, or the keyboard stops typing properly. Close the application. If something still looks wrong, shut the computer down completely and start it again. If the old colors do not return, they can be set again here or in the application that set them.

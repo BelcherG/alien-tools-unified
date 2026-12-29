@@ -261,6 +261,7 @@ int main() {
     TestRgb();
     TestReport();
     TestMonitor();
+    RunLightingTests(Check);
     printf("\nfailures: %d\n", g_failures);
     return g_failures;
 }

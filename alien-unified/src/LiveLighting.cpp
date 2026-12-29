@@ -1,0 +1,230 @@
+// Changes lighting through the upstream AlienRGB SDK, compiled by reference.
+//
+// This is the second copy of the SDK in the application; RgbDetection.cpp has one that cannot send. Here the SDK's
+// send functions go through LightingFilter, and every other way to write to a device or the registry is removed.
+// See docs/lighting-safety-audit.md.
+
+#undef UNICODE
+#undef _UNICODE
+#define NOACPILIGHTS
+#include <windows.h>
+#include <hidsdi.h>
+#include <setupapi.h>
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <optional>
+
+#include "LightingController.h"
+#include "LightingFilter.h"
+#include "Log.h"
+
+namespace FilteredHid {
+
+constexpr ULONGLONG kBusyLimitMs = 2000;
+// OpenRGB waits this long after each chassis command, and after showing a change.
+constexpr ULONGLONG kChassisGapMs = 60, kChassisShowGapMs = 1000;
+
+// State of the one device being used. Nothing can be sent while no gate is active.
+struct Gate {
+    LightDevice device;
+    std::wstring failure;         // Once set, the device gets no more reports.
+    ULONGLONG notBefore = 0;      // Earliest time for the next report.
+    ULONGLONG busySince = 0;
+    unsigned sent = 0;
+};
+thread_local Gate* g_gate = nullptr;
+
+void Fail(const wchar_t* reason) {
+    if (g_gate->failure.empty())
+        g_gate->failure = reason;
+}
+
+BOOLEAN Send(HANDLE file, void* report, ULONG size, LightDevice kind, BOOLEAN(__stdcall* send)(HANDLE, PVOID, ULONG)) {
+    if (!g_gate || !g_gate->failure.empty())
+        return FALSE;
+    const std::span<const BYTE> bytes(static_cast<const BYTE*>(report), size);
+    if (g_gate->device != kind || !IsAllowedLightingReport(kind, bytes)) {
+        Fail(L"a command was refused by the safety filter.");
+        return FALSE;
+    }
+    if (const ULONGLONG now = GetTickCount64(); now < g_gate->notBefore)
+        Sleep(static_cast<DWORD>(g_gate->notBefore - now));
+    if (!send(file, report, size)) {
+        Fail(L"the controller did not accept a command.");
+        return FALSE;
+    }
+    ++g_gate->sent;
+    g_gate->busySince = 0;
+    if (kind == LightDevice::Chassis)
+        g_gate->notBefore = GetTickCount64() + (bytes[2] == 0x21 && bytes[4] == 3 ? kChassisShowGapMs : kChassisGapMs);
+    return TRUE;
+}
+
+BOOLEAN SetOutput(HANDLE file, void* report, ULONG size) {
+    return Send(file, report, size, LightDevice::Chassis, HidD_SetOutputReport);
+}
+BOOLEAN SetFeature(HANDLE file, void* report, ULONG size) {
+    return Send(file, report, size, LightDevice::Keyboard, HidD_SetFeature);
+}
+
+// The SDK passes an uninitialized buffer to both status functions; its first byte must be the report ID.
+// It also waits without a limit while the chassis controller is busy. Returning FALSE ends that wait.
+BOOLEAN GetInput(HANDLE file, void* report, ULONG size) {
+    if (!g_gate || !g_gate->failure.empty() || size < 3)
+        return FALSE;
+    auto* bytes = static_cast<BYTE*>(report);
+    memset(bytes, 0, size);
+    if (!HidD_GetInputReport(file, report, size)) {
+        Fail(L"the controller did not report its status.");
+        return FALSE;
+    }
+    constexpr BYTE kBusy = 34, kCrashed = 0; // ALIENRGB_V4_BUSY; OpenRGB: zero only if the controller has crashed.
+    if (bytes[2] == kCrashed) {
+        Fail(L"the controller is not responding properly.");
+        return FALSE;
+    }
+    if (bytes[2] != kBusy) {
+        g_gate->busySince = 0;
+        return TRUE;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (!g_gate->busySince)
+        g_gate->busySince = now;
+    if (now - g_gate->busySince < kBusyLimitMs)
+        return TRUE;
+    Fail(L"the controller stayed busy.");
+    return FALSE;
+}
+BOOLEAN GetFeature(HANDLE file, void* report, ULONG size) {
+    if (!g_gate || !g_gate->failure.empty() || !size)
+        return FALSE;
+    memset(report, 0, size);
+    *static_cast<BYTE*>(report) = 0xcc;
+    return HidD_GetFeature(file, report, size);
+}
+
+// The SDK tries every HID device. Only the two supported ones may be opened.
+HANDLE Open(LPCSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE file) {
+    std::string lower = path;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const auto device : { LightDevice::Keyboard, LightDevice::Chassis })
+        if (lower.find(std::format("vid_{:04x}&pid_{:04x}", DeviceId(device).vendor, DeviceId(device).product)) != std::string::npos)
+            return CreateFileA(path, access, share, security, disposition, flags, file);
+    return INVALID_HANDLE_VALUE;
+}
+
+template <typename... Args> BOOLEAN Blocked(Args&&...) { return FALSE; }
+template <typename... Args> LSTATUS RegistryBlocked(Args&&...) { return ERROR_ACCESS_DENIED; }
+
+} // namespace FilteredHid
+
+#undef CreateFile
+#undef RegCreateKeyEx
+#undef RegCreateKey
+#undef RegSetValueEx
+#undef RegDeleteTree
+#undef HidD_SetFeature // Tests define these.
+#undef HidD_SetOutputReport
+#undef HidD_GetFeature
+#undef HidD_GetInputReport
+#define CreateFile FilteredHid::Open
+#define HidD_SetFeature FilteredHid::SetFeature
+#define HidD_SetOutputReport FilteredHid::SetOutput
+#define HidD_GetFeature FilteredHid::GetFeature
+#define HidD_GetInputReport FilteredHid::GetInput
+#define WriteFile FilteredHid::Blocked
+#define ReadFile FilteredHid::Blocked
+#define DeviceIoControl FilteredHid::Blocked
+#define SetCommTimeouts FilteredHid::Blocked
+#define RegCreateKeyEx FilteredHid::RegistryBlocked
+#define RegCreateKey FilteredHid::RegistryBlocked
+#define RegSetValueEx FilteredHid::RegistryBlocked
+#define RegDeleteTree FilteredHid::RegistryBlocked
+
+#define AlienRGB_SDK AlienRGB_SDK_Filtered // Keeps this copy apart from the one in RgbDetection.cpp.
+#define byte BYTE
+#pragma warning(push, 0)
+#pragma warning(disable : 4996 4701 4702 4703 4706)
+#include "../../AlienRGB-SDK/AlienRGB_SDK/AlienRGB_SDK.cpp"
+#pragma warning(pop)
+
+namespace {
+
+class LiveLighting final : public LightingController {
+public:
+    bool Open() override {
+        for (const auto kind : { LightDevice::Keyboard, LightDevice::Chassis }) {
+            auto& device = devices_[static_cast<int>(kind)];
+            device.emplace();
+            device->gate.device = kind;
+            const auto id = DeviceId(kind);
+            const int version = kind == LightDevice::Keyboard ? AlienRGB_SDK::API_V5 : AlienRGB_SDK::API_V4;
+            if (!device->sdk.AlienFXInitialize(id.vendor, id.product) || device->sdk.version != version)
+                device.reset();
+        }
+        if (devices_[0] || devices_[1])
+            return true;
+        error_ = L"No supported lighting controller could be opened.";
+        return false;
+    }
+
+    bool Available(LightDevice device) const override {
+        const auto& d = devices_[static_cast<int>(device)];
+        return d && d->gate.failure.empty();
+    }
+
+    bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color) override {
+        return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
+            std::vector<BYTE> ids(lights.begin(), lights.end());
+            return !ids.empty() && sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b }) && sdk.UpdateColors();
+        });
+    }
+
+    bool SetBrightness(LightDevice device, int percent) override {
+        return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
+            std::vector<AlienRGB_SDK::Afx_light> lights(device == LightDevice::Chassis ? 3 : 0);
+            for (size_t i = 0; i < lights.size(); ++i) {
+                lights[i].lightid = static_cast<BYTE>(i);
+                lights[i].data = 0;
+            }
+            // Its return value only says whether colors must be sent again; failures are recorded by the gate.
+            sdk.SetBrightness(static_cast<BYTE>(std::clamp(percent, 0, 100) * 255 / 100), 255, &lights, false);
+            return sdk.UpdateColors();
+        });
+    }
+
+    std::wstring Error() const override { return error_; }
+
+private:
+    struct Device {
+        AlienRGB_SDK::Functions sdk; // Closes its handle when destroyed; sends nothing then.
+        FilteredHid::Gate gate{};
+    };
+
+    template <typename Action> bool Use(LightDevice kind, Action action) {
+        auto& device = devices_[static_cast<int>(kind)];
+        if (!device) {
+            error_ = std::format(L"{} lighting: the controller is not available.", DeviceName(kind));
+            return false;
+        }
+        FilteredHid::g_gate = &device->gate;
+        const unsigned before = device->gate.sent;
+        const bool ok = action(device->sdk) && device->gate.failure.empty() && device->gate.sent > before;
+        FilteredHid::g_gate = nullptr;
+        if (!ok) {
+            if (device->gate.failure.empty())
+                device->gate.failure = L"a command failed.";
+            error_ = std::format(L"{} lighting: {}", DeviceName(kind), device->gate.failure);
+        }
+        return ok;
+    }
+
+    std::optional<Device> devices_[kLightDeviceCount];
+    std::wstring error_;
+};
+
+} // namespace
+
+std::unique_ptr<LightingController> CreateLiveLighting() { return std::make_unique<LiveLighting>(); }

@@ -75,21 +75,31 @@
   <ItemGroup>
     <ClCompile Include="..\..\Common\CustomMutex.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Canvas.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\LightingFilter.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\LightingSession.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\LightMap.cpp" />
     <ClCompile Include="..\..\alien-unified\src\LiveReader.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Log.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Monitor.cpp" />
     <ClCompile Include="..\..\alien-unified\src\ReadOnlyWmi.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Report.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\SimulatedLighting.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedReader.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SystemIdentity.cpp" />
     <ClCompile Include="alien-unified-test.cpp" />
     <ClCompile Include="AlienFanSdkUnderTest.cpp" />
     <ClCompile Include="FakeFirmware.cpp" />
+    <ClCompile Include="lighting-test.cpp" />
+    <ClCompile Include="LiveLightingUnderTest.cpp" />
     <ClCompile Include="RgbDetectionUnderTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="FakeFirmware.h" />
     <ClInclude Include="FakeHid.h" />
+    <ClInclude Include="FakeHidApi.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="lighting-test.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

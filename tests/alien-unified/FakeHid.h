@@ -13,3 +13,24 @@ extern int g_hidOpenHandles;
 
 // Asks the SDK copy inside the application to change colors. Returns true if any call claimed success.
 bool TryHidWrites();
+
+// Reports sent by the lighting code. Time is simulated.
+struct FakeHidWrites {
+    struct Report {
+        unsigned short vendor;
+        bool feature;
+        unsigned long long time;
+        std::vector<unsigned char> bytes;
+    };
+    std::vector<Report> sent;
+    unsigned char status = 33; // Of the chassis controller: 33 ready, 34 busy.
+    int busyReads = 0;         // Report "busy" this many times first.
+    bool statusFails = false;
+    int failAfter = -1;        // Number of reports accepted before sending fails.
+    unsigned long long clock = 1000;
+};
+extern FakeHidWrites g_hidWrites;
+
+// SDK functions that save to the device or change the power button, and the other effects. Returns true if any reported success.
+bool TryForbiddenLighting();
+void RunLightingTests(void (*check)(bool ok, const char* what));

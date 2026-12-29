@@ -18,6 +18,8 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <!-- Read-only hardware monitoring. -p:LiveHardware=0 builds without any hardware code. -->
     <LiveHardware Condition="'$(LiveHardware)'==''">1</LiveHardware>
+    <!-- Code that can send colors. Off until the live lighting test is approved; enable with -p:LiveLighting=1. -->
+    <LiveLighting Condition="'$(LiveLighting)'==''">0</LiveLighting>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -45,7 +47,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\Common;$(ProjectDir)..\alienfan-tools\alienfan-SDK_v2;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>ALIENUNIFIED_LIVE_HARDWARE=$(LiveHardware);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIENUNIFIED_LIVE_HARDWARE=$(LiveHardware);ALIENUNIFIED_LIVE_LIGHTING=$(LiveLighting);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -74,6 +76,16 @@
   <ItemGroup>
     <ClCompile Include="..\Common\CustomMutex.cpp" />
     <ClCompile Include="src\Canvas.cpp" />
+    <ClCompile Include="src\LightingFilter.cpp">
+      <ExcludedFromBuild Condition="'$(LiveLighting)'!='1'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="src\LightingPage.cpp" />
+    <ClCompile Include="src\LightingSession.cpp" />
+    <ClCompile Include="src\LightMap.cpp" />
+    <ClCompile Include="src\LightMapView.cpp" />
+    <ClCompile Include="src\LiveLighting.cpp">
+      <ExcludedFromBuild Condition="'$(LiveLighting)'!='1'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="src\LiveReader.cpp">
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
@@ -91,6 +103,7 @@
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="src\ShellWindow.cpp" />
+    <ClCompile Include="src\SimulatedLighting.cpp" />
     <ClCompile Include="src\SimulatedReader.cpp" />
     <ClCompile Include="src\SingleInstance.cpp" />
     <ClCompile Include="src\SystemIdentity.cpp" />
@@ -98,6 +111,12 @@
   <ItemGroup>
     <ClInclude Include="src\Canvas.h" />
     <ClInclude Include="src\HardwareReader.h" />
+    <ClInclude Include="src\LightingController.h" />
+    <ClInclude Include="src\LightingFilter.h" />
+    <ClInclude Include="src\LightingPage.h" />
+    <ClInclude Include="src\LightingSession.h" />
+    <ClInclude Include="src\LightMap.h" />
+    <ClInclude Include="src\LightMapView.h" />
     <ClInclude Include="src\Log.h" />
     <ClInclude Include="src\Monitor.h" />
     <ClInclude Include="src\ReadOnlyWmi.h" />

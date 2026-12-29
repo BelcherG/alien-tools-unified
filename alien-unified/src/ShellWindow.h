@@ -6,13 +6,14 @@
 #include <optional>
 
 #include "Canvas.h"
+#include "LightingPage.h"
 #include "Monitor.h"
 
 enum class Page : int { Dashboard, Lighting, Cooling, Profiles, Settings, Count };
 inline constexpr int kPageCount = static_cast<int>(Page::Count);
 
 // Main window: status banner, navigation, and one panel per page.
-// It sees hardware only as snapshots from Monitor, which cannot change anything.
+// Monitoring reaches it only as snapshots, which cannot change anything. Lighting control belongs to LightingPage.
 class ShellWindow {
 public:
     static constexpr wchar_t kClassName[] = L"AlienToolsUnified.Shell";
@@ -32,6 +33,8 @@ private:
 
     bool CreateChildren();
     bool CreateSettingsControls();
+    bool CreateLightingPage();
+    void ShowControlStatus();
     void StartMonitoring();
     void ShowSnapshot();
     void ShowReport(const HardwareSnapshot& snapshot);
@@ -54,6 +57,7 @@ private:
     std::unique_ptr<Canvas> banner_;
     std::array<HWND, kPageCount> navigation_{};
     std::array<std::unique_ptr<Canvas>, kPageCount> panels_;
+    std::unique_ptr<LightingPage> lighting_;
 
     // Settings form: standard Windows controls.
     HWND logGroup_ = nullptr;

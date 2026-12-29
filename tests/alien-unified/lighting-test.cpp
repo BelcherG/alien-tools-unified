@@ -1,0 +1,248 @@
+// Lighting tests: map, safety filter, the real SDK with fake USB devices, and the session thread.
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <set>
+
+#include "FakeHid.h"
+#include "LightingFilter.h"
+#include "LightingSession.h"
+
+namespace {
+
+void (*Check)(bool ok, const char* what);
+using Bytes = std::vector<BYTE>;
+
+const std::vector<FakeHidDevice> kDevices = {
+    { "\\\\?\\hid#vid_046d&pid_c539#mouse", 0x046d, 0xc539, 2, 0, 0 },
+    { "\\\\?\\hid#vid_187c&pid_0550#other", 0x187c, 0x0550, 1, 34, 0 }, // Same maker, other model: must not be opened.
+    { "\\\\?\\HID#VID_187C&PID_0551#chassis", 0x187c, 0x0551, 1, 34, 0 },
+    { "\\\\?\\hid#vid_0d62&pid_d2b0&mi_00#keys", 0x0d62, 0xd2b0, 6, 2, 0 },
+    { "\\\\?\\hid#vid_0d62&pid_d2b0&mi_01#lights", 0x0d62, 0xd2b0, 0xcc, 0, 64 },
+};
+constexpr BYTE kChassisIds[] = { 0, 1, 2 };
+
+Bytes Report(LightDevice device, std::initializer_list<BYTE> start) {
+    Bytes report(start);
+    report.resize(device == LightDevice::Keyboard ? 64 : 34);
+    return report;
+}
+bool AllowedK(std::initializer_list<BYTE> start) { return IsAllowedLightingReport(LightDevice::Keyboard, Report(LightDevice::Keyboard, start)); }
+bool AllowedC(std::initializer_list<BYTE> start) { return IsAllowedLightingReport(LightDevice::Chassis, Report(LightDevice::Chassis, start)); }
+void Reset() {
+    g_hidDevices = kDevices;
+    g_hidOpened.clear();
+    g_hidWrites = {};
+}
+bool OnlyAllowed() {
+    return std::all_of(g_hidWrites.sent.begin(), g_hidWrites.sent.end(), [](const auto& r) {
+        const bool keyboard = r.vendor == 0x0d62;
+        return r.feature == keyboard && IsAllowedLightingReport(keyboard ? LightDevice::Keyboard : LightDevice::Chassis, r.bytes);
+    });
+}
+void Print(const char* title) {
+    printf("     %s\n", title);
+    for (const auto& r : g_hidWrites.sent) {
+        printf("       %04X:", r.vendor);
+        size_t end = r.bytes.size();
+        while (end > 1 && !r.bytes[end - 1]) --end;
+        for (size_t i = 0; i < end; ++i) printf(" %02X", r.bytes[i]);
+        puts("");
+    }
+}
+
+std::set<int> MapKeys(const LightMap& map) {
+    std::set<int> ids(map.unplacedKeys.begin(), map.unplacedKeys.end());
+    for (const auto& zone : map.zones)
+        if (zone.device == LightDevice::Keyboard) ids.insert(zone.lights.begin(), zone.lights.end());
+    return ids;
+}
+
+void TestMap(const LightMap& map) {
+    puts("\n[light map]");
+    const auto find = [&](const wchar_t* name) {
+        const auto it = std::find_if(map.zones.begin(), map.zones.end(), [&](const auto& z) { return z.name == name; });
+        return it == map.zones.end() ? LightZone{} : *it;
+    };
+    Check(map.columns == 16 && map.rows == 6, "the keyboard is 16 by 6");
+    Check(find(L"Esc").lights == Bytes{ 0 } && find(L"Esc").row == 0 && find(L"Esc").column == 0, "Esc is the first key");
+    Check(find(L"Space").width == 5 && find(L"Backspace").lights == Bytes{ 34, 35 }, "wide keys have their width and all their lights");
+    Check(find(L"'").lights == Bytes{ 72 } && find(L",").lights == Bytes{ 90 } && find(L"\\").width == 2, "quote and comma keys are read correctly");
+    std::set<int> chassis;
+    for (const auto& zone : map.zones)
+        if (zone.device == LightDevice::Chassis) chassis.insert(zone.lights.begin(), zone.lights.end());
+    Check(chassis == std::set<int>{ 0, 1, 2 } && find(L"Rear Alienhead").lights == Bytes{ 2 } && find(L"Power Button").lights.empty(),
+        "chassis zones are 0, 1 and 2, without the power button");
+    bool overlap = false;
+    std::set<std::pair<int, int>> cells;
+    for (const auto& zone : map.zones)
+        for (int i = 0; i < zone.width; ++i) overlap |= !cells.insert({ zone.row, zone.column + i }).second;
+    Check(!overlap, "no two zones overlap");
+    printf("     %zu keyboard lights, %zu without a position\n", MapKeys(map).size(), map.unplacedKeys.size());
+    Check(ParseLightMap("").Empty() && ParseLightMap("'3','Alienware m16R1'\n'2','0','16','7','Main'\n").Empty()
+        && ParseLightMap("'3','Alienware m16R1'\n'2','0','999999','7','Main'\n").Empty() && ParseLightMap("'\n'3'\n','\n").Empty(), "damaged data gives an empty map");
+}
+
+void TestFilter(const LightMap& map) {
+    puts("\n[lighting filter]");
+    std::set<int> keys, first, second, animation;
+    for (int i = 0; i < 256; ++i) {
+        if (i < 255 && AllowedK({ 0xcc, 0x8c, 0x02, 0, static_cast<BYTE>(i + 1), 1, 2, 3 })) keys.insert(i);
+    }
+    Check(keys == MapKeys(map), "the allowed keys are exactly those on the map");
+
+    // Every command byte with every following byte, and typical data after them.
+    for (int command = 0; command < 256; ++command)
+        for (int next = 0; next < 256; ++next) {
+            const BYTE c = static_cast<BYTE>(command), n = static_cast<BYTE>(next);
+            const std::initializer_list<BYTE> chassisData[] = { { 0, 3, c, n }, { 0, 3, c, n, 0, 1, 0 }, { 0, 3, c, 0, n, 0xff, 0xff }, { 0, 3, c, 9, 9, 9, 0, 1, n }, { 0, 3, c, 0, n, 0, 0x61 } };
+            for (const auto& data : chassisData) if (AllowedC(data)) first.insert(command);
+            const std::initializer_list<BYTE> keyboardData[] = { { 0xcc, c, n }, { 0xcc, c, n, 0xff }, { 0xcc, c, n, 0, 1, 9, 9, 9 }, { 0xcc, c, n, 0x9c, 50 } };
+            for (const auto& data : keyboardData) if (AllowedK(data)) second.insert(command);
+            if (command == 0x21 && AllowedC({ 0, 3, 0x21, 0, n, 0xff, 0xff })) animation.insert(next);
+        }
+    Check(first == std::set<int>{ 0x21, 0x26, 0x27 }, "chassis: only commands 0x21, 0x26 and 0x27 of 256");
+    Check(animation == std::set<int>{ 1, 3, 4 }, "chassis: only start, play and clear; save, default and startup are refused");
+    Check(second == std::set<int>{ 0x83, 0x8b, 0x8c, 0x93, 0x94 }, "keyboard: only five commands of 256");
+    bool saved = false;
+    for (int slot = 0; slot < 0xffff; ++slot)
+        for (BYTE action = 0; action < 9; ++action)
+            saved |= AllowedC({ 0, 3, 0x21, 0, action, static_cast<BYTE>(slot >> 8), static_cast<BYTE>(slot) });
+    Check(!saved, "chassis: all 65,535 saved slots are refused");
+    Check(AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 3, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 4 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 0, 4 })
+        && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 2, 1, 1 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 0 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 200 }),
+        "chassis: the power button, repeated lights and wrong counts are refused");
+    Check(AllowedC({ 0, 3, 0x26, 100, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x26, 101, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x26, 50, 0, 1, 4 }), "chassis: brightness limits");
+    Check(!AllowedC({ 1, 3, 0x27, 1, 2, 3, 0, 1, 0 }) && !IsAllowedLightingReport(LightDevice::Chassis, Bytes{ 0, 3, 0x21 }) && !IsAllowedLightingReport(LightDevice::Keyboard, Bytes{}),
+        "a wrong report ID or length is refused");
+    Check(!AllowedK({ 0xcc, 0x8c, 0x02, 0, 1, 1, 1, 1, 0, 5 }) && !AllowedK({ 0xcc, 0x8c, 0x02 }), "keyboard: stray data and empty color lists are refused");
+}
+
+void TestLive(const LightMap& map) {
+    puts("\n[SDK with fake devices]");
+    Reset();
+    {
+        const auto live = CreateLiveLighting();
+        Check(live->Open() && live->Available(LightDevice::Keyboard) && live->Available(LightDevice::Chassis), "both controllers open");
+        Check(g_hidWrites.sent.empty(), "opening sends nothing");
+        Check(std::all_of(g_hidOpened.begin(), g_hidOpened.end(), [](const auto& p) { return p.find("0551") != std::string::npos || p.find("d2b0") != std::string::npos; }),
+            "no other device is opened");
+
+        Check(live->SetColor(LightDevice::Chassis, std::span(kChassisIds, 1), { 10, 20, 30 }), "one chassis zone is set");
+        const auto& sent = g_hidWrites.sent;
+        Check(sent.size() == 4 && sent[2].bytes == Report(LightDevice::Chassis, { 0, 3, 0x27, 10, 20, 30, 0, 1, 0 })
+            && sent[3].bytes == Report(LightDevice::Chassis, { 0, 3, 0x21, 0, 3, 0xff, 0xff }), "clear, start, color, play");
+        Print("chassis color:");
+        Check(sent.size() == 4 && sent[1].time - sent[0].time >= 60 && sent[3].time - sent[2].time >= 60, "commands are at least 60 ms apart");
+        const auto last = sent.back().time;
+        Check(live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 2, 3 }) && g_hidWrites.sent[4].time - last >= 1000 && OnlyAllowed(), "the next change waits one second");
+
+        g_hidWrites.sent.clear();
+        Check(live->SetBrightness(LightDevice::Chassis, 100) && live->SetBrightness(LightDevice::Chassis, 0) && g_hidWrites.sent.size() == 2
+            && g_hidWrites.sent[0].bytes == Report(LightDevice::Chassis, { 0, 3, 0x26, 0, 0, 3, 0, 1, 2 }) && g_hidWrites.sent[1].bytes[3] == 100, "chassis brightness leaves out the power button");
+        Print("chassis brightness 100%, 0%:");
+
+        g_hidWrites.sent.clear();
+        const auto ids = MapKeys(map);
+        Bytes keys;
+        for (const int id : ids) keys.push_back(static_cast<BYTE>(id));
+        Check(live->SetColor(LightDevice::Keyboard, std::span(keys).first(1), { 255, 0, 128 }) && OnlyAllowed(), "one key is set");
+        Print("one key:");
+        g_hidWrites.sent.clear();
+        Check(live->SetColor(LightDevice::Keyboard, keys, { 255, 255, 255 }) && OnlyAllowed(), "all keys are set");
+        std::set<int> seen;
+        for (const auto& r : g_hidWrites.sent)
+            if (r.bytes[1] == 0x8c && r.bytes[2] == 2)
+                for (size_t i = 4; i < 64 && r.bytes[i]; i += 4) seen.insert(r.bytes[i] - 1);
+        Check(seen == ids, "every key is sent once");
+        g_hidWrites.sent.clear();
+        Check(live->SetBrightness(LightDevice::Keyboard, 50) && OnlyAllowed(), "keyboard brightness is set");
+        Print("keyboard brightness 50%:");
+        g_hidWrites.sent.clear();
+        const BYTE powerButton[] = { 4 };
+        Check(!live->SetColor(LightDevice::Chassis, powerButton, { 1, 1, 1 }) && !live->Error().empty(), "the power button is refused");
+        const auto count = g_hidWrites.sent.size();
+        Check(!live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 }) && g_hidWrites.sent.size() == count && !live->Available(LightDevice::Chassis)
+            && live->Available(LightDevice::Keyboard), "after a failure that device gets nothing more");
+    }
+    Check(g_hidOpenHandles == 0 && OnlyAllowed(), "devices are closed, and closing sends nothing");
+
+    const auto fails = [](auto setup) {
+        Reset();
+        const auto live = CreateLiveLighting();
+        if (!live->Open()) return false;
+        setup();
+        const auto start = g_hidWrites.clock;
+        const bool ok = live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 });
+        printf("     %ls (%llu ms simulated)\n", live->Error().c_str(), g_hidWrites.clock - start);
+        return !ok && !live->Error().empty() && g_hidWrites.clock - start < 5000 && OnlyAllowed();
+    };
+    Check(fails([] { g_hidWrites.status = 34; }) && g_hidWrites.sent.empty(), "a controller that stays busy gives an error, not a hang");
+    Check(fails([] { g_hidWrites.status = 0; }) && g_hidWrites.sent.empty(), "a crashed controller gets no commands");
+    Check(fails([] { g_hidWrites.statusFails = true; }) && g_hidWrites.sent.empty(), "a failed status query stops the change");
+    Check(fails([] { g_hidWrites.failAfter = 2; }) && g_hidWrites.sent.size() == 2, "an unplugged controller stops the change");
+    Reset();
+    {
+        const auto live = CreateLiveLighting();
+        g_hidWrites.busyReads = 20;
+        Check(live->Open() && live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 }), "a controller that is busy for a moment still works");
+    }
+    Reset();
+    Check(!TryForbiddenLighting() && OnlyAllowed(), "saving, the power button, effects and unknown lights are stopped inside the SDK");
+    Print("reached the device during those attempts:");
+    Reset();
+    g_hidDevices = { kDevices[0], kDevices[1], kDevices[3] };
+    Check(!CreateLiveLighting()->Open(), "other devices do not count as controllers");
+}
+
+LightingState WaitFor(LightingSession& session, LightingState::Status status) {
+    for (int i = 0; i < 200 && session.State().status != status; ++i) Sleep(10);
+    return session.State();
+}
+
+void TestSession() {
+    puts("\n[lighting session]");
+    using Status = LightingState::Status;
+    const LightKey key{ LightDevice::Keyboard, BYTE(0) }, zone{ LightDevice::Chassis, BYTE(1) };
+    const LightColor red{ 255, 0, 0 };
+    {
+        Reset();
+        LightingSession session;
+        Check(session.State().status == Status::Off && !session.Send({ { key }, red, {} }) && g_hidOpened.empty(), "off until started, and then commands are ignored");
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0);
+        auto state = WaitFor(session, Status::Ready);
+        Check(state.status == Status::Ready && state.colors.empty() && g_hidWrites.sent.empty(), "starting sends nothing and knows no colors");
+        Check(session.Send({ { key, zone }, red, {} }), "a command is accepted");
+        state = WaitFor(session, Status::Ready);
+        Check(state.colors.size() == 2 && state.colors.at(zone) == red && OnlyAllowed(), "applied colors are remembered");
+        g_hidWrites.failAfter = 0;
+        session.Send({ { zone }, red, {} });
+        state = WaitFor(session, Status::Ready);
+        Check(state.colors.size() == 1 && !state.available[1] && state.available[0] && !state.message.empty(), "after a failure the device's colors are unknown again");
+        session.Send({ {}, {}, 50 });
+        state = WaitFor(session, Status::Failed);
+        Check(state.status == Status::Failed && !session.Send({ { key }, red, {} }), "with no device left, the session has failed");
+        const auto count = g_hidWrites.sent.size();
+        session.Stop();
+        Check(!session.Active() && session.State().status == Status::Off && g_hidWrites.sent.size() == count, "stopping sends nothing");
+    }
+    for (const auto& [scenario, expected] : { std::pair{ LightingSimulation::Normal, Status::Ready }, { LightingSimulation::NoChassis, Status::Ready },
+             { LightingSimulation::DeviceFails, Status::Ready }, { LightingSimulation::NoDevices, Status::Failed } }) {
+        LightingSession session;
+        session.Start([scenario] { return CreateSimulatedLighting(scenario); }, nullptr, 0);
+        const auto state = WaitFor(session, expected);
+        Check(state.status == expected && state.available[1] == (expected == Status::Ready && scenario != LightingSimulation::NoChassis), "simulated scenario starts as expected");
+    }
+}
+
+} // namespace
+
+void RunLightingTests(void (*check)(bool ok, const char* what)) {
+    Check = check;
+    const LightMap map = LoadLightMap(GetModuleHandleW(nullptr));
+    TestMap(map);
+    TestFilter(map);
+    TestLive(map);
+    TestSession();
+}

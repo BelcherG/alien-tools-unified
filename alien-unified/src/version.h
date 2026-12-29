@@ -1,3 +1,3 @@
 #pragma once
 
-#define ALIENUNIFIED_VERSION_TEXT L"0.2.0"
+#define ALIENUNIFIED_VERSION_TEXT L"0.3.0"

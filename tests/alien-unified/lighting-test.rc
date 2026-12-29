@@ -1,0 +1,2 @@
+#include "../../alien-unified/src/resource.h"
+IDR_DEVICES 10 "..\\..\\alienrgb-gui\\Mappings\\devices.csv"

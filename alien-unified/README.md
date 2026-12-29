@@ -2,9 +2,11 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. It reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: right-click the exe and choose **Run as administrator**. Lighting, Cooling and Profiles are placeholders.
+**Status: Phase 3, lighting.** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. The Lighting page works with simulated devices only: default builds do not contain the code that sends colors, because it has not been tested on the laptop yet.
 
-To see the Dashboard without hardware, start it with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
+Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: right-click the exe and choose **Run as administrator**. Cooling and Profiles are placeholders.
+
+To try the Dashboard and the Lighting page without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
 ## Safety rules
 
@@ -12,6 +14,7 @@ To see the Dashboard without hardware, start it with `--simulate`. Other scenari
 - Every hardware change needs an explicit user action. Getters and setters stay in separate components.
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
+- Lighting changes only while the user has enabled lighting control, and only when they press an Apply button. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |
@@ -38,6 +41,13 @@ To see the Dashboard without hardware, start it with `--simulate`. Other scenari
 | `src/sdk/AlienFanSdk.cpp` | Compiles the AlienFan SDK by reference |
 | `src/SimulatedReader.cpp` | Made-up readings for testing |
 | `src/Monitor.*` | Polls the reader on its own thread |
+| `src/LightingController.h` | The only interface that can change lighting |
+| `src/LiveLighting.cpp` | Changes lighting through the AlienRGB SDK |
+| `src/LightingFilter.*` | Passes only the lighting commands that are needed |
+| `src/SimulatedLighting.cpp` | Lighting devices for testing |
+| `src/LightingSession.*` | Runs lighting control on its own thread while it is enabled |
+| `src/LightMap.*` | Keys and chassis zones, from the upstream `devices.csv` inside the exe |
+| `src/LightMapView.*`, `src/LightingPage.*` | Lighting page |
 | `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
@@ -57,7 +67,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=0` to build without any hardware access.
+Add `-p:LiveHardware=0` to build without monitoring. `-p:LiveLighting=1` includes the code that sends colors; do not run such a build before the live lighting test is approved.
 
 ## Tests
 
@@ -65,7 +75,7 @@ Build these like the application, then run them from `x64\<Configuration>\tests`
 
 | Project | Checks |
 |---|---|
-| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling |
+| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling, lighting commands |
 | `tests/power-mode-blink` | Caps Lock fix in the upstream fan code |
 
 ## Compiler version

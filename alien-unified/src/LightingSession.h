@@ -1,0 +1,48 @@
+#pragma once
+#include <functional>
+#include <map>
+#include <optional>
+#include <utility>
+
+#include "LightingController.h"
+
+using LightKey = std::pair<LightDevice, BYTE>;
+
+struct LightingState {
+    enum class Status { Off, Working, Ready, Failed };
+    Status status = Status::Off;
+    std::wstring message;
+    bool available[kLightDeviceCount]{};
+    std::map<LightKey, LightColor> colors; // Applied in this session. Lights not listed are unknown: they cannot be read.
+};
+
+struct LightingCommand {
+    std::vector<LightKey> lights; // For color.
+    std::optional<LightColor> color;
+    std::optional<int> brightness; // Percent, for all available devices.
+};
+
+// Lighting control from the moment the user enables it until they stop it. Runs the controller on its own thread.
+class LightingSession {
+public:
+    LightingSession() = default;
+    ~LightingSession() { Stop(); }
+    LightingSession(const LightingSession&) = delete;
+    LightingSession& operator=(const LightingSession&) = delete;
+
+    // Opens the controllers; changes no lights. Posts message to window after every change of state.
+    bool Start(std::function<std::unique_ptr<LightingController>()> create, HWND window, UINT message);
+    void Stop(); // Lights keep their colors. Waits a few seconds at most; commands not started are dropped.
+    bool Active() const { return thread_ != nullptr; }
+
+    // Ignored unless the state is Ready. Returns whether the command was accepted.
+    bool Send(LightingCommand command);
+    LightingState State() const;
+
+private:
+    struct Shared;
+    static DWORD WINAPI Run(void* parameter);
+
+    std::shared_ptr<Shared> shared_;
+    HANDLE thread_ = nullptr;
+};

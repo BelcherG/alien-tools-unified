@@ -1,9 +1,9 @@
-// AlienTools Unified. Phase 2: read-only dashboard and diagnostics.
+// AlienTools Unified. Phase 3: read-only monitoring, and lighting control that the user turns on.
 //
-// This executable must not write to hardware, power settings or the registry.
-// Hardware is reached only through HardwareReader. Do not add engine classes here without
+// It must not write to fans, power settings or the registry, and must not change lighting without a user action.
+// Monitoring reaches hardware only through HardwareReader, lighting only through LightingController. Do not add engine classes here without
 // checking their constructors: MonHelper and EventHandler apply settings when created.
-// See docs/hardware-safety-audit.md.
+// See docs/hardware-safety-audit.md and docs/lighting-safety-audit.md.
 
 #include <windows.h>
 #include <commctrl.h>
