@@ -25,6 +25,7 @@ public:
     bool SetEffect(LightDevice device, std::span<const BYTE>, const LightEffect& effect) override {
         return EffectSupported(effect.type, device) && Send(device);
     }
+    bool SetKeysOverEffect(std::span<const BYTE>, LightColor) override { return Send(LightDevice::Keyboard); }
     bool SetBrightness(LightDevice device, int) override { return Send(device); }
     std::wstring Error() const override { return error_; }
 

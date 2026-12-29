@@ -17,6 +17,7 @@ struct LightingState {
     std::map<BYTE, LightEffect> zoneEffects; // Chassis zones with an effect from this session.
     std::optional<LightEffect> keyboardEffect;
     std::optional<int> brightness;
+    unsigned keyboardChanges = 0; // Color and effect commands, without those over an effect.
     bool applied = false; // The last command, or all first commands, succeeded.
     std::map<LightKey, LightColor> colors; // Applied in this session. Lights not listed are unknown: they cannot be read.
 };
@@ -26,6 +27,7 @@ struct LightingCommand {
     std::optional<LightColor> color;
     std::optional<int> brightness; // Percent, for all available devices.
     std::optional<LightEffect> effect;
+    bool overEffect = false; // Color keys without ending the keyboard effect. The state does not show them.
 };
 
 // Lighting control from the moment the user enables it until they stop it. Runs the controller on its own thread.

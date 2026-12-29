@@ -58,7 +58,7 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 Off until the user turns them on; the choice is remembered. They need lighting control and use the lighting filter. A color is sent only when it changes.
 
 - **Power button:** the color of the current mode. It goes through the chassis slot that is not saved. The SDK's own way, `SetPowerAction`, rewrites six stored blocks for every change, so it stays refused.
-- **F1:** white in Performance, then its earlier color again. Colors cannot be read, so if the application has not set one before, F1 gets the color chosen on the Lighting page. F1 is not changed while a keyboard effect from this session is running.
+- **F1:** white in Performance, then its earlier color again. Colors cannot be read, so if the application has not set one before, F1 gets the color chosen on the Lighting page. While a keyboard effect is running, only F1's color is sent, without ending the effect; leaving Performance sends the effect again. How the keyboard reacts to that is not known yet.
 - The power button's original color is unknown, so the application cannot restore it. After closing, it keeps the last color until the controller shows its own again. If the application is closed in Performance, F1 stays white until the next start.
 
 ## Not known
@@ -76,5 +76,6 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | 1, 2026-12-29: reads only | Passed. Mode Balanced, G-Mode off. No command sent. Power settings and registry unchanged |
 | 3, 2026-12-29: all modes and Fn+F1 | Passed after the fix. All five modes were accepted and read back in about 0.2 seconds, also directly after Performance. Fn+F1 switched Performance on and off twice each. The power button followed every change within about half a second, and took the current mode's color by itself at startup. All lighting commands were accepted. Power settings and registry unchanged |
 | 4, 2026-12-29: F1 | Did not turn white. The application skipped F1 without saying so, because no keyboard color had been applied. Changed: F1 now always turns white |
+| 5, 2026-12-29: F1 with Rainbow | Did not turn white. The application left F1 alone while an effect was running. Changed as described above |
 
 Not yet tested on the laptop: returning to the earlier mode on closing and at shutdown, F1 in Performance, and applying saved keyboard colors at startup.

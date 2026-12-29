@@ -37,7 +37,7 @@ public:
 
     // Shows the thermal mode on the power button and on F1. An empty color gives the light back its earlier color. If
     // that is unknown, F1 gets the color chosen on this page, and the power button stays as it is. Sends only what is
-    // new, only while lighting control is on, and nothing to F1 while a keyboard effect from this session is running.
+    // new, and only while lighting control is on. Over a keyboard effect, F1 is colored without ending the effect.
     void ShowMode(std::optional<LightColor> powerButton, std::optional<LightColor> f1);
 
 private:
@@ -45,12 +45,14 @@ private:
         std::vector<LightKey> lights;
         bool mustReturn; // Use the chosen color if the earlier one is unknown.
         std::optional<LightColor> wanted, shown, before;
+        unsigned shownAt = 0; // Number of keyboard changes when it was shown over an effect.
     };
     void StartControl();
     void Remember();
     void Save();
     void UpdateIndicators();
     bool UpdateIndicator(Indicator& indicator);
+    bool UpdateOverEffect(Indicator& indicator, const LightingState& state);
 
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);

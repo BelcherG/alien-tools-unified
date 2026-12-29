@@ -238,6 +238,13 @@ public:
         });
     }
 
+    bool SetKeysOverEffect(std::span<const BYTE> lights, LightColor color) override {
+        return Use(LightDevice::Keyboard, [&](AlienRGB_SDK::Functions& sdk) {
+            std::vector<BYTE> ids(lights.begin(), lights.end());
+            return !ids.empty() && sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b }) && sdk.UpdateColors();
+        });
+    }
+
     bool SetBrightness(LightDevice device, int percent) override {
         return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
             std::vector<AlienRGB_SDK::Afx_light> lights(device == LightDevice::Chassis ? 3 : 0);

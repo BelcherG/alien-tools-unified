@@ -377,8 +377,10 @@ bool LightingPage::UpdateIndicator(Indicator& indicator) {
     if (indicator.lights.empty() || state.status != LightingState::Status::Ready)
         return false;
     const LightDevice device = indicator.lights.front().first;
-    if (!state.available[static_cast<int>(device)] || (device == LightDevice::Keyboard && state.keyboardEffect))
+    if (!state.available[static_cast<int>(device)])
         return false;
+    if (device == LightDevice::Keyboard && state.keyboardEffect)
+        return UpdateOverEffect(indicator, state);
     const auto known = state.colors.find(indicator.lights.front());
     const auto current = known != state.colors.end() ? std::optional<LightColor>(known->second) : std::nullopt;
     if (!indicator.shown || (current && current != indicator.shown))
@@ -402,6 +404,26 @@ bool LightingPage::UpdateIndicator(Indicator& indicator) {
     LightingCommand command;
     command.lights = indicator.lights;
     command.color = color;
+    session_.Send(std::move(command));
+    Update();
+    return true;
+}
+
+bool LightingPage::UpdateOverEffect(Indicator& indicator, const LightingState& state) {
+    LightingCommand command;
+    command.lights = indicator.lights;
+    if (indicator.wanted) {
+        if (indicator.shown == indicator.wanted && indicator.shownAt == state.keyboardChanges)
+            return false;
+        command.color = indicator.wanted;
+        command.overEffect = true;
+        indicator.shownAt = state.keyboardChanges;
+    } else {
+        if (!indicator.shown)
+            return false;
+        command.effect = state.keyboardEffect; // Starts the effect again, which covers this key too.
+    }
+    indicator.shown = indicator.wanted;
     session_.Send(std::move(command));
     Update();
     return true;
