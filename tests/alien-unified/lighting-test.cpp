@@ -110,13 +110,15 @@ void TestFilter(const LightMap& map) {
     Check(second == std::set<int>{ 0x80, 0x83, 0x8b, 0x8c, 0x93, 0x94 }, "keyboard: only six commands of 256");
     std::set<int> effects;
     for (int i = 0; i < 256; ++i)
-        if (AllowedK({ 0xcc, 0x80, static_cast<BYTE>(i), 5, 0, 0, 1, 1, 1 })) effects.insert(i);
-    Check(effects == std::set<int>{ 2, 3, 4, 8, 9, 10, 11, 14 } && AllowedK({ 0xcc, 0x80, 1, 0xfe, 0, 0, 1, 1, 1 }), "keyboard: only the eight known effects, and off");
+        for (int mode = 0; mode < 256; ++mode)
+            for (int last = 0; last < 256; ++last)
+                if (AllowedK({ 0xcc, 0x80, static_cast<BYTE>(i), 5, 0, 0, 1, 1, 1, static_cast<BYTE>(mode), 0, 0, 0, 0, 0, 0, static_cast<BYTE>(last) })) effects.insert(i << 16 | mode << 8 | last);
+    Check(effects == std::set<int>{ 0x20000, 0x30000, 0x30105, 0x80000, 0x90100, 0xa0000, 0xe0101 } && AllowedK({ 0xcc, 0x80, 1, 0xfe, 0, 0, 1, 1, 1 }), "keyboard: only the seven tested or recorded effects, and off");
     Check(!AllowedK({ 0xcc, 0x80, 2, 0, 0, 0, 1, 1, 1 }) && !AllowedK({ 0xcc, 0x80, 2, 11, 0, 0, 1, 1, 1 }) && !AllowedK({ 0xcc, 0x80, 2, 5, 1, 0, 1, 1, 1 })
         && !AllowedK({ 0xcc, 0x80, 2, 5, 0, 0, 1, 1, 1, 3 }), "keyboard: effect speed, color mode and fixed bytes are checked");
     Check(AllowedC({ 0, 3, 0x23, 1, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x23, 1, 0, 1, 4 }) && !AllowedC({ 0, 3, 0x23, 1, 0, 2, 0, 1 }), "chassis: effects cannot select the power button");
-    Check(!AllowedC({ 0, 3, 0x24, 3, 7, 0xd0, 0, 0xfa }) && !AllowedC({ 0, 3, 0x24, 2, 0, 50, 0, 0xfa }) && !AllowedC({ 0, 3, 0x24, 2, 0xff, 0xff, 0, 0xfa })
-        && !AllowedC({ 0, 3, 0x24, 2, 7, 0xd0, 0, 5 }), "chassis: effect type, duration and tempo are checked");
+    Check(!AllowedC({ 0, 3, 0x24, 3, 7, 0xd0, 0, 0xfa }) && !AllowedC({ 0, 3, 0x24, 2, 0, 50, 0, 0x0f }) && !AllowedC({ 0, 3, 0x24, 2, 0xff, 0xff, 0, 0x0f })
+        && !AllowedC({ 0, 3, 0x24, 2, 7, 0xd0, 0, 5 }) && !AllowedC({ 0, 3, 0x24, 2, 7, 0xd0, 0, 0xfa }) && AllowedC({ 0, 3, 0x24, 2, 7, 0xd0, 0, 0x0f }), "chassis: effect type, duration and tempo are checked");
     bool saved = false;
     for (int slot = 0; slot < 0xffff; ++slot)
         for (BYTE action = 0; action < 9; ++action)
@@ -144,11 +146,11 @@ void TestEffects() {
     live->Open();
     g_hidWrites.status = 33; // Fixed, because the tests below clear the list of sent reports.
     Check(live->SetEffect(LightDevice::Chassis, zone(2), { LightEffectType::Breathing, red, blue, 7 }) && g_hidWrites.sent.size() == 5
-        && Sent(2, { 0, 3, 0x23, 1, 0, 1, 2 }) && Sent(3, { 0, 3, 0x24, 2, 0x07, 0xd0, 0, 0xfa, 255, 0, 0, 2, 0x07, 0xd0, 0, 0xfa }), "breathing: color, then black, 2 seconds each");
+        && Sent(2, { 0, 3, 0x23, 1, 0, 1, 2 }) && Sent(3, { 0, 3, 0x24, 2, 0x07, 0xd0, 0, 0x0f, 255, 0, 0, 2, 0x07, 0xd0, 0, 0x0f }), "breathing: color, then black, 2 seconds each");
     Print("Rear Alienhead breathing red:");
     g_hidWrites.sent.clear();
     Check(live->SetEffect(LightDevice::Chassis, zone(0), { LightEffectType::Spectrum, red, blue, 10 }) && g_hidWrites.sent.size() == 8
-        && g_hidWrites.sent[2].bytes[6] == 0 && Sent(4, { 0, 3, 0x24, 2, 1, 0xf4, 0, 0xfa, 0, 255, 255, 2, 1, 0xf4, 0, 0xfa, 0, 0, 255, 2, 1, 0xf4, 0, 0xfa, 255, 0, 255 })
+        && g_hidWrites.sent[2].bytes[6] == 0 && Sent(4, { 0, 3, 0x24, 2, 1, 0xf4, 0, 0x0f, 0, 255, 255, 2, 1, 0xf4, 0, 0x0f, 0, 0, 255, 2, 1, 0xf4, 0, 0x0f, 255, 0, 255 })
         && g_hidWrites.sent[5].bytes[6] == 2, "a second effect sends the first one again; six colors are complete");
     Print("then Rear Stadium Top spectrum:");
     g_hidWrites.sent.clear();
@@ -164,6 +166,12 @@ void TestEffects() {
     Check(live->SetEffect(LightDevice::Keyboard, key, { LightEffectType::Morph, { 1, 2, 3 }, { 4, 5, 6 }, 8 }) && g_hidWrites.sent.size() == 4
         && Sent(2, { 0xcc, 0x80, 9, 3, 0, 0, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6 }), "a keyboard effect sends its number, speed and two colors");
     Print("keyboard morph:");
+    g_hidWrites.sent.clear();
+    Check(live->SetEffect(LightDevice::Keyboard, key, { LightEffectType::Spectrum, red, blue, 5 }) && g_hidWrites.sent.size() == 4
+        && Sent(2, { 0xcc, 0x80, 14, 6, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1 }), "keyboard spectrum: the bytes recorded from Alienware Command Center");
+    g_hidWrites.sent.clear();
+    Check(live->SetEffect(LightDevice::Keyboard, key, { LightEffectType::Rainbow, red, blue, 6 }) && g_hidWrites.sent.size() == 4
+        && Sent(2, { 0xcc, 0x80, 3, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 5 }), "keyboard rainbow: the bytes recorded from Alienware Command Center");
     g_hidWrites.sent.clear();
     Check(live->SetColor(LightDevice::Keyboard, key, red) && g_hidWrites.sent.size() == 9 && Sent(2, { 0xcc, 0x80, 1, 0xfe, 0, 0, 1, 1, 1 }), "a key color first turns the keyboard effect off");
     Print("then Esc to red:");

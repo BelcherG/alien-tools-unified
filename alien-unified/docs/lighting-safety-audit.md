@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: colors and brightness passed the live test, except for the restart check. Effects have not been sent to the laptop.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
+**Status: colors, brightness and effects passed the live test, except for the restart check.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
 
 ## Result
 
@@ -29,12 +29,12 @@ Chassis light 4, the power button, is left out. The upstream file names lights 0
 | Chassis | `03 27` | One color for a list of lights. OpenRGB notes that it causes a color flash |
 | Chassis | `03 26` | Dimming, 0 to 100% |
 | Chassis | `03 23` | Zone for the effect steps that follow |
-| Chassis | `03 24` | Up to 3 effect steps: pulse or morph, 500 to 5000 ms, tempo 250 (OpenRGB's default) |
+| Chassis | `03 24` | Up to 3 effect steps: pulse or morph, 500 to 5000 ms, tempo 250 for pulse and 15 for fades (OpenRGB's highest and lowest) |
 | Keyboard | `CC 94`, `CC 93` | Start of a change, status query |
 | Keyboard | `CC 8C 02`, `CC 8C 13` | Key colors, end of colors |
 | Keyboard | `CC 8B 01 FF` | Show the change |
 | Keyboard | `CC 83 38 9C` | Brightness |
-| Keyboard | `CC 80` | Built-in effect 2, 3, 4, 8, 9, 10, 11 or 14, speed value 1 to 10; or effect off |
+| Keyboard | `CC 80` | Built-in effect 2, 3, 8, 9, 10 or 14, each with its own color mode, speed value 1 to 10; or effect off |
 
 The filter checks the whole report: length, light IDs, counts, value ranges, and that unused bytes are zero.
 
@@ -63,11 +63,12 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 
 ## Effects
 
-**Not tested on the laptop yet.**
+**Tested on the laptop.** See the test log.
 
 - **Chassis.** Pulse, Breathing, Morph, Spectrum and Rainbow are lists of steps for each zone. Starting a change clears the running animation, so the effects of all zones are sent again each time. OpenRGB does the same.
 - **Keyboard.** The controller runs its effects on the whole keyboard. A key color first turns the effect off. The keys not selected then have an unknown color.
-- **Unknown until tested:** the meaning of the keyboard's speed value, whether the effect names match, and whether an effect survives a restart.
+- **Keyboard Spectrum and Rainbow.** The bytes come from [USB recordings of Alienware Command Center](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3877) on the same laptop model and keyboard (`0d62:d2b0`). Spectrum is effect 14; Rainbow is effect 3 with the controller's own colors. The recordings do not show what the last byte (1 or 5) means. Both work on this laptop.
+- **Unknown until tested:** whether an effect survives a restart.
 
 ## Safeguards
 
@@ -105,6 +106,10 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 5, 2026-12-29: Esc to red | Passed. First keyboard change: start, status, one key color, end of colors, show, all accepted. Esc turned red, the other keys kept their blue, and Esc and typing still work. Power settings and registry were unchanged |
 | 6, 2026-12-29: all keyboard to red | Passed. All 90 key lights were sent once and accepted. The user saw the whole keyboard change and the power button stay as it was |
 | 7, 2026-12-29: brightness 100%, 30%, 50% | Passed. All commands accepted, and the user confirmed that brightness works. The SDK rounds down, so the chassis was dimmed to 29% and 49%; the application now rounds up |
+| 8, 2026-12-29: chassis effects | Breathing (Rear Alienhead) and Rainbow (both stadium zones) work at the same time, and a solid color on one zone leaves the effects of the others running. A solid color stops Breathing. All commands accepted; power settings and registry unchanged. Fading was choppy at speeds 5 and 10 with tempo 250, so fades now use 15. With 15 the user called Breathing, Morph, Spectrum and Rainbow very smooth. Pulse keeps 250 and works |
+| 9, 2026-12-29: keyboard effects | Breathing, Pulse, Morph, Side Wave and Bounce work, and speed 10 is faster than 1. Typing works. A solid color ends an effect. Effects 4 (Dual Wave) and 11 (Laser) were accepted but did not work, so they were removed. Effect 14, called Rainbow upstream, is Spectrum. All commands accepted; power settings and registry unchanged |
+| 10, 2026-12-29: brightness during effects | Passed at 37% and 100%, both devices |
+| 11, 2026-12-29: keyboard Spectrum and Rainbow | Passed with the recorded commands. Rainbow looks choppy at speeds 5 and 6, and smooth but too fast at 10; its command has no known value for smoothness. The user reports that the rainbow set in the BIOS looks much smoother. How the BIOS does it is unknown |
 | Restart check | Not done yet. The user reports that the BIOS seems to set the lighting before Windows or any application starts |
 
 ## Live test plan (approved, run in stages by the user)
@@ -124,7 +129,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 
 **Stop at once** if the power button changes, a wrong light changes, an error appears, or the keyboard stops typing properly. Close the application. If something still looks wrong, shut the computer down completely and start it again. If the old colors do not return, they can be set again here or in the application that set them.
 
-## Live test plan for effects (needs approval)
+## Live test plan for effects (approved, run in stages by the user)
 
 Same rules as above. Speed 5 unless stated.
 

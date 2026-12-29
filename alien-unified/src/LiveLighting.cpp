@@ -224,11 +224,16 @@ public:
                 return !lights.empty() && sdk.Reset() && SendZoneEffects(sdk) && sdk.UpdateColors();
             }
             keyboardEffect_ = true;
-            // 1: one color, 2: two colors, 3: the controller chooses.
-            const int colors = EffectColors(effect.type);
             // The upstream application calls this value a delay, so a higher speed is a lower number.
             const BYTE delay = static_cast<BYTE>(11 - std::clamp(effect.speed, 1, 10));
-            return sdk.SetGlobalEffects(KeyboardEffectNumber(effect.type), 1, static_cast<BYTE>(colors ? colors : 3), delay,
+            const BYTE number = KeyboardEffectNumber(effect.type);
+            const int colors = EffectColors(effect.type);
+            if (!colors) { // The bytes Alienware Command Center sends. SetGlobalEffects cannot set the last one.
+                std::vector<AlienRGB_SDK::Afx_icommand> command{ { 2, { number, delay } },
+                    { 9, { 1, 0, 0, 0, 0, 0, 0, static_cast<BYTE>(effect.type == LightEffectType::Rainbow ? 5 : 1) } } };
+                return sdk.Reset() && sdk.PrepareAndSend(AlienRGB_SDK::COMMV5_setEffect, &command) && sdk.UpdateColors();
+            }
+            return sdk.SetGlobalEffects(number, 1, static_cast<BYTE>(colors), delay,
                 { effect.first.b, effect.first.g, effect.first.r }, { effect.second.b, effect.second.g, effect.second.r });
         });
     }
@@ -258,12 +263,11 @@ private:
         switch (type) {
         case LightEffectType::Breathing: return 2;
         case LightEffectType::SideWave: return 3;
-        case LightEffectType::DualWave: return 4;
         case LightEffectType::Pulse: return 8;
         case LightEffectType::Morph: return 9;
         case LightEffectType::Bounce: return 10;
-        case LightEffectType::Laser: return 11;
-        case LightEffectType::Rainbow: return 14;
+        case LightEffectType::Rainbow: return 3; // Side Wave with the controller's own colors.
+        case LightEffectType::Spectrum: return 14;
         default: return 0xff; // Refused by the filter.
         }
     }
@@ -278,10 +282,11 @@ private:
             const auto steps = ZoneSteps(id, effect);
             const int duration = 5500 - 500 * std::clamp(effect.speed, 1, 10); // 5 seconds to half a second per step.
             const auto action = static_cast<BYTE>(effect.type == LightEffectType::Pulse ? AlienRGB_SDK::AlienFX_A_Pulse : AlienRGB_SDK::AlienFX_A_Morph);
+            const BYTE tempo = effect.type == LightEffectType::Pulse ? 0xfa : 0x0f; // Fades were choppy at 250. OpenRGB uses 15 for its fastest fades.
             for (size_t first = 0; first < steps.size(); first += 3) {
                 std::vector<AlienRGB_SDK::Afx_icommand> report;
                 for (size_t i = first; i < (std::min)(first + 3, steps.size()); ++i)
-                    report.push_back({ static_cast<int>(3 + 8 * (i - first)), { action, static_cast<BYTE>(duration >> 8), static_cast<BYTE>(duration), 0, 0xfa,
+                    report.push_back({ static_cast<int>(3 + 8 * (i - first)), { action, static_cast<BYTE>(duration >> 8), static_cast<BYTE>(duration), 0, tempo,
                         steps[i].r, steps[i].g, steps[i].b } });
                 if (!sdk.PrepareAndSend(AlienRGB_SDK::COMMV4_colorSet, &report))
                     return false;

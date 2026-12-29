@@ -15,11 +15,9 @@ constexpr EffectInfo kEffects[kLightEffectCount] = {
     { L"Pulse", true, true, 1 },
     { L"Morph", true, true, 2 },
     { L"Rainbow", true, true, 0 },
-    { L"Spectrum", false, true, 0 },
+    { L"Spectrum", true, true, 0 },
     { L"Side Wave", true, false, 1 },
-    { L"Dual Wave", true, false, 2 },
     { L"Bounce", true, false, 1 },
-    { L"Laser", true, false, 1 },
 };
 
 const EffectInfo& Info(LightEffectType type) { return kEffects[static_cast<int>(type)]; }

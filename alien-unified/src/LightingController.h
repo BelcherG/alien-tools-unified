@@ -11,8 +11,8 @@ struct LightColor {
 };
 
 // Effects that the controllers run by themselves.
-enum class LightEffectType { Solid, Breathing, Pulse, Morph, Rainbow, Spectrum, SideWave, DualWave, Bounce, Laser };
-inline constexpr int kLightEffectCount = 10;
+enum class LightEffectType { Solid, Breathing, Pulse, Morph, Rainbow, Spectrum, SideWave, Bounce };
+inline constexpr int kLightEffectCount = 8;
 
 struct LightEffect {
     LightEffectType type = LightEffectType::Solid;

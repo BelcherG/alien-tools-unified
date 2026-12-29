@@ -38,12 +38,12 @@ bool ChassisLights(std::span<const BYTE> report, size_t countAt) {
     return ZeroFrom(report, countAt + 1 + count);
 }
 
-// Up to three steps of 8 bytes: 1 pulse or 2 morph, duration in ms, tempo, color.
+// Up to three steps of 8 bytes: 1 pulse (tempo 250) or 2 morph (tempo 15), duration in ms, tempo, color.
 bool EffectSteps(std::span<const BYTE> r) {
     size_t at = 3;
     for (; at < 27 && r[at]; at += 8) {
         const int duration = r[at + 1] << 8 | r[at + 2];
-        if (r[at] > 2 || duration < 500 || duration > 5000 || r[at + 3] != 0 || r[at + 4] != 0xfa)
+        if (r[at] > 2 || duration < 500 || duration > 5000 || r[at + 3] != 0 || r[at + 4] != (r[at] == 1 ? 0xfa : 0x0f))
             return false;
     }
     return at > 3 && ZeroFrom(r, at);
@@ -77,13 +77,17 @@ bool KeyColors(std::span<const BYTE> r) {
 
 // Effect number, speed, fixed bytes, color mode, two colors. Number 1 with 0xFE turns the effect off.
 bool KeyboardEffect(std::span<const BYTE> r) {
-    constexpr BYTE kEffects[] = { 2, 3, 4, 8, 9, 10, 11, 14 }; // Those the upstream application offers.
     if (!StartsWith(r.subspan(4), { 0, 0, 1, 1, 1 }))
         return false;
     if (r[2] == 1)
         return r[3] == 0xfe && ZeroFrom(r, 9);
-    return std::find(std::begin(kEffects), std::end(kEffects), r[2]) != std::end(kEffects) && r[3] >= 1 && r[3] <= 10
-        && r[9] <= 2 && ZeroFrom(r, 16);
+    if (r[3] < 1 || r[3] > 10)
+        return false;
+    if (r[9] == 1 && (r[2] == 3 || r[2] == 14)) // Rainbow and Spectrum, exactly as Alienware Command Center sends them.
+        return ZeroFrom(r.first(16), 10) && r[16] == (r[2] == 3 ? 5 : 1) && ZeroFrom(r, 17);
+    if (r[2] == 9) // Morph has two colors.
+        return r[9] == 1 && ZeroFrom(r, 16);
+    return (r[2] == 2 || r[2] == 3 || r[2] == 8 || r[2] == 10) && r[9] == 0 && ZeroFrom(r, 16);
 }
 
 bool Keyboard(std::span<const BYTE> r) {
