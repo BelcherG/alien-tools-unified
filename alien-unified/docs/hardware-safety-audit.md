@@ -1,10 +1,10 @@
 # Hardware safety audit: read-only monitoring
 
-Scope: every path from AlienTools Unified to the hardware in Phase 2, on an Alienware m16 R1 AMD. Based on source review, tests with fake firmware and fake USB devices, and inspection of the built files. **No real hardware has been contacted yet.**
+Scope: every path from AlienTools Unified to the hardware in Phase 2, on an Alienware m16 R1 AMD. Based on source review, tests with fake firmware and fake USB devices, inspection of the built files, and a first live test on 2026-12-29 (see "Live test results").
 
 ## Result
 
-- Six firmware read operations are safe to propose for live use. Everything else is refused by a filter in the application.
+- Six firmware read operations are allowed. No side effect was seen in the live test. Everything else is refused by a filter in the application.
 - Lighting controllers can be identified without sending any HID report.
 - `MonHelper`, `EventHandler`, `FXHelper`, `ConfigHandler` and `ConfigFan` are not used.
 - What the BIOS does internally during a read cannot be proven from source. See "Remaining risk".
@@ -23,6 +23,8 @@ Scope: every path from AlienTools Unified to the hardware in Phase 2, on an Alie
 | `MonHelper` constructor | Applies power mode, TCC and XMP; starts fan control | No |
 | `EventHandler` constructor | Applies the active profile: lighting, fans, CPU boost, refresh rate | No |
 | `ConfigHandler`, `ConfigFan` constructors | Create registry keys | No |
+
+The computer model comes from `GetSystemFirmwareTable`, which returns the copy of the BIOS table that Windows keeps.
 
 ## Firmware operations (WMI class `AWCCWmiMethodFunction`)
 
@@ -80,14 +82,30 @@ Not changed upstream. The filter prevents each one:
 
 ## Remaining risk
 
-- **BIOS behavior.** Each read runs vendor code in the BIOS. The kernel documentation reports a firmware bug where reading a different, unused function (GPIO status) changes it. No such report is known here for the six reads, but only a live test can show how this BIOS behaves.
-- **Administrator rights.** Windows is expected to require them for temperatures and fans.
-- **Sensor meaning.** Sensors 0x01 (CPU) and 0x06 (GPU) come from the SDK and the kernel driver. This laptop may list more fans or sensors.
-- **Slow calls.** A read may take long enough to cause brief stutter. This is unmeasured.
+- **BIOS behavior.** Each read runs vendor code in the BIOS. The kernel documentation reports a firmware bug where reading a different, unused function (GPIO status) changes it. No such report is known here for the six reads, and the live test showed no change, but it was short.
+- **Administrator rights.** Windows requires them for temperatures and fans (confirmed).
+- **Sensor meaning.** Sensors 0x01 (CPU) and 0x06 (GPU) come from the SDK and the kernel driver. The two extra fans are named after their paired sensor; which physical fans they are is not confirmed.
+- **Slow calls.** A read may take long enough to cause brief stutter. The user noticed no problem in the live test; the call time was not measured.
 
-## Proposed live test
+## Live test results
 
-Needs approval first. `alienrgb-gui` and Alienware Command Center must not be running.
+Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
+
+| Stage | Result |
+|---|---|
+| A: standard user | Both controllers detected: `0D62:D2B0` API v5, `187C:0551` API v4. Firmware access denied by Windows, as expected. No firmware calls sent |
+| B: administrator, 96 seconds | 47 polls, none failed. Temperatures and fan speeds plausible. Thermal mode constant (0xA0). Only `TccControl` 0x01 and 0x02 refused |
+| C: administrator, light use | 191 polls in about 6.5 minutes including stage B, none failed. Thermal mode constant. Shortened by the user |
+
+- The active power plan, processor power settings (including CPU boost), AlienTools registry keys and compatibility settings were unchanged after every stage.
+- The user confirmed that the lighting did not change and the system was stable.
+- The firmware lists four fans (0x32, 0x33, 0x35, 0x37) and each of its two sensors twice. Fans 0x35 and 0x37 read 0 RPM throughout.
+
+**Not tested:** heavy load, sleep and wake (skipped by the user), a run of 30 minutes or more, and comparison with another monitor. The sensor list and fan names were corrected after this test; that change has been tested with fake firmware only.
+
+## Live test procedure
+
+`alienrgb-gui` and Alienware Command Center must not be running.
 
 **Before**
 

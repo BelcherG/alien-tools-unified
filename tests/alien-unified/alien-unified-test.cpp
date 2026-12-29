@@ -12,6 +12,7 @@
 #include "ReadOnlyWmi.h"
 #include "Report.h"
 #include "RgbDetection.h"
+#include "SystemIdentity.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4201)
@@ -105,9 +106,9 @@ void TestLiveReader() {
     auto s = ConnectAndPoll(&polled);
     Check(s.status == MonitorStatus::Monitoring && polled, "connects and polls");
     Check(s.temperatures.size() == 2 && s.temperatures[0].celsius == 61 && s.temperatures[1].celsius == 52, "temperatures are read");
-    Check(s.fans.size() == 2 && s.fans[0].name == L"CPU fan" && s.fans[0].rpm == 2300 && s.fans[1].name == L"GPU fan" && s.fans[1].rpm == 2100,
+    Check(s.fans.size() == 4 && s.fans[2].name == L"CPU fan 2" && s.fans[2].rpm == 0 && s.fans[3].name == L"GPU fan 2" && s.fans[0].name == L"CPU fan" && s.fans[0].rpm == 2300 && s.fans[1].name == L"GPU fan" && s.fans[1].rpm == 2100,
         "fan speeds are read and named");
-    Check(s.thermalMode == 0xa0 && s.thermalModes == vector<int>({ 0, 0xa0, 0xa1, 0xa3 }), "thermal modes are read");
+    Check(s.thermalMode == 0xa0 && s.thermalModes == vector<int>({ 0, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 }), "thermal modes are read");
     Check(OnlyReads(), "the firmware receives read operations only");
     Check(s.firmware.allowed == g_firmware.calls.size(), "every call is counted");
     puts("     calls received by the firmware:");
@@ -194,6 +195,9 @@ void TestReport() {
     }
     HardwareSnapshot s = ConnectAndPoll();
     const auto report = BuildReport(s);
+    const auto details = DashboardContent(s).details;
+    Check(any_of(details.begin(), details.end(), [](const auto& l) { return l.text == L"Other fans: CPU fan 2 0 RPM, GPU fan 2 0 RPM"; }),
+        "the Dashboard shows the extra fans");
     Check(!Has(report, L"SIMULATED") && Has(report, L"TccControl operation 0x01") && Has(report, L"Balanced (0xA0)"), "live report lists modes and refused calls");
     wchar_t user[256]{};
     DWORD size = 256;
@@ -233,9 +237,24 @@ void TestMonitor() {
     Check(monitor.Latest().status == MonitorStatus::Disabled && !monitor.Latest().polling.polls, "a disabled reader never polls");
 }
 
+void TestIdentity() {
+    puts("\n[computer name]");
+    const string text = string("\x00\x05\x00\x00\x01", 5) + string("Vendor\0\0", 8)
+        + string("\x01\x06\x01\x00\x01\x02", 6) + string("Alienware \0Alienware m16\0\0", 26);
+    const span<const BYTE> table(reinterpret_cast<const BYTE*>(text.data()), text.size());
+    const auto found = ParseSmbios(table);
+    Check(found.manufacturer == L"Alienware" && found.model == L"Alienware m16", "names are read from the BIOS table");
+    for (size_t length = 0; length < table.size(); ++length) { // Must stay inside the data; exact copies let checkers see overruns.
+        const vector<BYTE> cut(table.begin(), table.begin() + length);
+        ParseSmbios(cut);
+    }
+    Check(ParseSmbios(table.first(12)).model.empty(), "a cut-off table gives no name");
+}
+
 } // namespace
 
 int main() {
+    TestIdentity();
     TestAllowList();
     TestSettersBlocked();
     TestLiveReader();

@@ -81,6 +81,7 @@
     <ClCompile Include="..\..\alien-unified\src\ReadOnlyWmi.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Report.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedReader.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\SystemIdentity.cpp" />
     <ClCompile Include="alien-unified-test.cpp" />
     <ClCompile Include="AlienFanSdkUnderTest.cpp" />
     <ClCompile Include="FakeFirmware.cpp" />

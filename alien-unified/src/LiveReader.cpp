@@ -2,12 +2,14 @@
 
 #include "HardwareReader.h"
 
+#include <algorithm>
 #include <format>
 #include <stdexcept>
 
 #include "Log.h"
 #include "ReadOnlyWmi.h"
 #include "RgbDetection.h"
+#include "SystemIdentity.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4201) // Unnamed structs in the SDK header.
@@ -70,8 +72,9 @@ public:
     void Connect(HardwareSnapshot& s) override {
         s.source = L"Hardware";
         // Names Windows already has; this does not contact the devices.
-        s.manufacturer = ReadRegistryText(L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"SystemManufacturer");
-        s.model = ReadRegistryText(L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"SystemProductName");
+        const auto identity = ReadSystemIdentity();
+        s.manufacturer = identity.manufacturer;
+        s.model = identity.model;
         s.processor = ReadRegistryText(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString");
         s.graphics = GraphicsNames();
 
@@ -150,13 +153,21 @@ private:
     void FillInventory(HardwareSnapshot& s) {
         for (size_t i = 0; i < control_->sensors.size(); ++i) {
             const auto& sensor = control_->sensors[i];
-            if (sensor.type != kFirmwareSensor)
-                continue;
+            const auto listed = [&](const TemperatureSensor& t) { return t.id == sensor.index; };
+            if (sensor.type != kFirmwareSensor || std::any_of(s.temperatures.begin(), s.temperatures.end(), listed))
+                continue; // The m16 R1 AMD lists each sensor twice.
             s.temperatures.push_back({ sensor.index, SensorName(sensor.index), {} });
             sensorIndex_.push_back(static_cast<int>(i));
         }
-        for (const auto& fan : control_->fans)
-            s.fans.push_back({ fan.id, fan.type, FanName(fan.id, fan.type), {} });
+        for (const auto& fan : control_->fans) {
+            // The m16 R1 AMD has two fans per sensor: number the later ones.
+            const std::wstring base = FanName(fan.id, fan.type);
+            std::wstring name = base;
+            const auto taken = [&](const FanSensor& f) { return f.name == name; };
+            for (int n = 2; std::any_of(s.fans.begin(), s.fans.end(), taken); ++n)
+                name = std::format(L"{} {}", base, n);
+            s.fans.push_back({ fan.id, fan.type, name, {} });
+        }
         for (const BYTE mode : control_->powers)
             s.thermalModes.push_back(mode);
     }

@@ -30,8 +30,9 @@ public:
             return;
         }
         s.temperatures = { { 1, L"CPU", {} }, { 6, L"GPU", {} } };
-        s.fans = { { 0x32, 1, L"CPU fan", {} }, { 0x33, 6, L"GPU fan", {} } };
-        s.thermalModes = { 0x00, 0xa0, 0xa1, 0xa3, 0xa4 };
+        s.fans = { { 0x32, 1, L"CPU fan", {} }, { 0x33, 6, L"GPU fan", {} },
+            { 0x35, 1, L"CPU fan 2", {} }, { 0x37, 6, L"GPU fan 2", {} } }; // As listed by an m16 R1 AMD.
+        s.thermalModes = { 0x00, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
         s.status = MonitorStatus::Monitoring;
     }
 
@@ -44,6 +45,8 @@ public:
         s.temperatures[1].celsius = value(fail || partial, 49 + step / 2);
         s.fans[0].rpm = value(fail, 2100 + step * 20);
         s.fans[1].rpm = value(fail || partial, 1950 + step * 15);
+        s.fans[2].rpm = value(fail, 0);
+        s.fans[3].rpm = value(fail || partial, 0);
         s.thermalMode = value(fail || partial, 0xa0);
         if (fail || partial)
             AddError(s, fail ? L"Simulated: every reading failed." : L"Simulated: some readings failed.");

@@ -93,6 +93,7 @@
     <ClCompile Include="src\ShellWindow.cpp" />
     <ClCompile Include="src\SimulatedReader.cpp" />
     <ClCompile Include="src\SingleInstance.cpp" />
+    <ClCompile Include="src\SystemIdentity.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Canvas.h" />
@@ -105,6 +106,7 @@
     <ClInclude Include="src\RgbDetection.h" />
     <ClInclude Include="src\ShellWindow.h" />
     <ClInclude Include="src\SingleInstance.h" />
+    <ClInclude Include="src\SystemIdentity.h" />
     <ClInclude Include="src\version.h" />
   </ItemGroup>
   <ItemGroup>

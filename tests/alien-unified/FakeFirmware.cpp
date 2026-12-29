@@ -105,11 +105,11 @@ public:
 };
 
 int Respond(const std::wstring& method, DWORD args) {
-    // Two fans, two sensors and three modes, listed the way the SDK expects.
-    static const int resources[] = { 0x32, 0x33, 0x101, 0x106, 0xa0, 0xa1, 0xa3 };
+    // As listed by a real m16 R1 AMD: four fans, each sensor twice, five modes.
+    static const int resources[] = { 0x32, 0x33, 0x35, 0x37, 0x101, 0x106, 0x101, 0x106, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
     const BYTE operation = LOBYTE(args), first = HIBYTE(LOWORD(args));
     if (method == L"GetFanSensors")
-        return first == 0x32 ? 1 : 6;
+        return first == 0x32 || first == 0x35 ? 1 : 6;
     if (method != L"Thermal_Information")
         return 0;
     if (const auto it = g_firmware.overrides.find(args); it != g_firmware.overrides.end())
@@ -120,7 +120,7 @@ int Respond(const std::wstring& method, DWORD args) {
         return -1;
     switch (operation) {
     case 0x04: return first == 1 ? 61 : 52;
-    case 0x05: return first == 0x32 ? 2300 : 2100;
+    case 0x05: return first == 0x32 ? 2300 : first == 0x33 ? 2100 : 0;
     case 0x0b: return 0xa0;
     default: return 0;
     }

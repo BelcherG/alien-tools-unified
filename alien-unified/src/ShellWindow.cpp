@@ -344,8 +344,7 @@ void ShellWindow::StartMonitoring() {
 void ShellWindow::ShowSnapshot() {
     const HardwareSnapshot snapshot = monitor_.Latest();
     panels_[static_cast<int>(Page::Dashboard)]->SetContent(DashboardContent(snapshot));
-    if (page_ == Page::Settings)
-        ShowReport(snapshot);
+    ShowReport(snapshot);
 }
 
 // Replaces the text but keeps the reader's scroll position and selection.

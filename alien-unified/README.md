@@ -2,7 +2,7 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. Live hardware access is written but switched off until it is approved: default builds do not contain it. Lighting, Cooling and Profiles are placeholders.
+**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. Live hardware access passed a first test (see the [audit](docs/hardware-safety-audit.md)) but is still switched off: default builds do not contain it. Lighting, Cooling and Profiles are placeholders.
 
 To see the Dashboard without hardware, start it with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
@@ -34,6 +34,7 @@ To see the Dashboard without hardware, start it with `--simulate`. Other scenari
 | `src/LiveReader.cpp` | Reads real hardware through the AlienFan SDK |
 | `src/ReadOnlyWmi.*` | Filter that passes only known read operations to the firmware |
 | `src/RgbDetection.*` | Finds lighting controllers with the AlienRGB SDK, without its write functions |
+| `src/SystemIdentity.*` | Computer manufacturer and model |
 | `src/sdk/AlienFanSdk.cpp` | Compiles the AlienFan SDK by reference |
 | `src/SimulatedReader.cpp` | Made-up readings for testing |
 | `src/Monitor.*` | Polls the reader on its own thread |
