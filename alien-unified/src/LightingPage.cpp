@@ -8,6 +8,7 @@
 #include <format>
 
 #include "Log.h"
+#include "Theme.h"
 #include "resource.h"
 
 namespace {
@@ -28,7 +29,6 @@ bool LightingPage::Create(HWND parent) {
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
     wc.lpszClassName = kClass;
     if (!RegisterClassExW(&wc) || !LightMapView::RegisterWindowClass(instance_))
         return false;
@@ -48,6 +48,8 @@ LRESULT CALLBACK LightingPage::WindowProc(HWND window, UINT message, WPARAM wPar
 }
 
 LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
+    if (LRESULT result = 0; Theme::Handle(window_, message, wParam, lParam, result))
+        return result;
     switch (message) {
     case WM_CREATE:
         return CreateControls() ? 0 : -1;
@@ -60,10 +62,6 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         SendPending();
         UpdatePowerButton();
         return 0;
-    case WM_CTLCOLORSTATIC:
-        SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
-        SetBkColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOW));
-        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
     case WM_DRAWITEM:
         DrawSwatch(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
         return TRUE;
@@ -433,14 +431,18 @@ void LightingPage::UpdatePowerButton() {
 void LightingPage::DrawSwatch(const DRAWITEMSTRUCT& item) const {
     const bool second = item.CtlID == IDC_LIGHTING_SWATCH2;
     const bool used = EffectColors(Effect()) >= (second ? 2 : 1);
-    const COLORREF color = used ? (second ? secondColor_ : color_) : GetSysColor(COLOR_WINDOW);
-    const HBRUSH brush = CreateSolidBrush(color);
-    FillRect(item.hDC, &item.rcItem, brush);
-    DeleteObject(brush);
-    FrameRect(item.hDC, &item.rcItem, GetSysColorBrush(COLOR_WINDOWTEXT));
+    const COLORREF color = used ? (second ? secondColor_ : color_) : Theme::Back();
+    if (Theme::Dark())
+        Theme::RoundBox(item.hDC, item.rcItem, color, Theme::Border(), 8.0f * GetDpiForWindow(window_) / 96.0f);
+    else {
+        const HBRUSH brush = CreateSolidBrush(color);
+        FillRect(item.hDC, &item.rcItem, brush);
+        DeleteObject(brush);
+        FrameRect(item.hDC, &item.rcItem, GetSysColorBrush(COLOR_WINDOWTEXT));
+    }
     const int luminance = (299 * GetRValue(color) + 587 * GetGValue(color) + 114 * GetBValue(color)) / 1000;
     SetBkMode(item.hDC, TRANSPARENT);
-    SetTextColor(item.hDC, !used ? GetSysColor(COLOR_GRAYTEXT) : luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255));
+    SetTextColor(item.hDC, !used ? (Theme::Dark() ? Theme::Muted() : GetSysColor(COLOR_GRAYTEXT)) : luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255));
     wchar_t text[16]{};
     GetWindowTextW(item.hwndItem, text, 16);
     RECT area = item.rcItem;

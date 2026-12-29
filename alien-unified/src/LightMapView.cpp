@@ -6,6 +6,8 @@
 #include <cmath>
 #include <format>
 
+#include "Theme.h"
+
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -179,16 +181,16 @@ LRESULT LightMapView::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         const HDC dc = BeginPaint(window_, &ps);
-        HRESULT result = Draw();
+        HRESULT result = Draw(dc);
         if (result == D2DERR_RECREATE_TARGET) {
             target_.Reset();
-            result = Draw();
+            result = Draw(dc);
         }
         if (FAILED(result)) {
             target_.Reset();
             RECT client{};
             GetClientRect(window_, &client);
-            FillRect(dc, &client, GetSysColorBrush(COLOR_WINDOW));
+            FillRect(dc, &client, Theme::BackBrush());
             DrawTextW(dc, L"The lighting map could not be drawn.", -1, &client, DT_WORDBREAK);
         }
         EndPaint(window_, &ps);
@@ -196,10 +198,6 @@ LRESULT LightMapView::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     case WM_ERASEBKGND:
         return 1;
-    case WM_SIZE:
-        if (target_ && FAILED(target_->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)))))
-            target_.Reset();
-        return 0;
     case WM_DPICHANGED_AFTERPARENT:
         target_.Reset();
         InvalidateRect(window_, nullptr, FALSE);
@@ -250,16 +248,18 @@ LRESULT LightMapView::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     return DefWindowProcW(window_, message, wParam, lParam);
 }
 
-HRESULT LightMapView::Draw() {
+HRESULT LightMapView::Draw(HDC dc) {
     HRESULT result = S_OK;
-    if (!target_) {
-        RECT client{};
-        GetClientRect(window_, &client);
+    if (!target_) { // Draws through GDI; see Canvas.
         const float dpi = static_cast<float>(GetDpiForWindow(window_));
-        result = factories_.d2d->CreateHwndRenderTarget(
-            D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), dpi, dpi),
-            D2D1::HwndRenderTargetProperties(window_, D2D1::SizeU(client.right, client.bottom)), &target_);
+        const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), dpi, dpi);
+        result = factories_.d2d->CreateDCRenderTarget(&properties, &target_);
     }
+    RECT client{};
+    GetClientRect(window_, &client);
+    if (SUCCEEDED(result))
+        result = target_->BindDC(dc, &client);
     ComPtr<ID2D1SolidColorBrush> brush;
     if (SUCCEEDED(result))
         result = target_->CreateSolidColorBrush(ToD2D(0), &brush);
@@ -281,29 +281,29 @@ HRESULT LightMapView::Draw() {
     format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 
-    const COLORREF text = GetSysColor(COLOR_WINDOWTEXT), highlight = GetSysColor(COLOR_HIGHLIGHT);
+    const COLORREF text = Theme::Text(), highlight = Theme::Accent();
     const bool focused = GetFocus() == window_;
     target_->BeginDraw();
-    target_->Clear(ToD2D(GetSysColor(COLOR_WINDOW)));
+    target_->Clear(ToD2D(Theme::Back()));
     for (size_t i = 0; i < map_.zones.size(); ++i) {
         const auto& zone = map_.zones[i];
         const D2D1_RECT_F r = ZoneRect(zone, size);
         const auto color = ColorOf(zone);
-        const COLORREF fill = color ? RGB(color->r, color->g, color->b) : GetSysColor(COLOR_BTNFACE);
+        const COLORREF fill = color ? RGB(color->r, color->g, color->b) : Theme::Field();
         const auto box = D2D1::RoundedRect(r, 3, 3);
         brush->SetColor(ToD2D(fill));
         target_->FillRoundedRectangle(box, brush.Get());
         // Selection: a thick border, inset so it stays visible on any color.
         const float border = selected_[i] ? 3.0f : 1.0f;
-        brush->SetColor(ToD2D(selected_[i] ? highlight : GetSysColor(COLOR_GRAYTEXT)));
+        brush->SetColor(ToD2D(selected_[i] ? highlight : Theme::Border()));
         const float inset = border / 2;
         target_->DrawRoundedRectangle(D2D1::RoundedRect({ r.left + inset, r.top + inset, r.right - inset, r.bottom - inset }, 3, 3), brush.Get(), border);
         if (selected_[i]) { // A second line keeps the border visible when the light has the highlight color.
-            brush->SetColor(ToD2D(GetSysColor(COLOR_WINDOW)));
+            brush->SetColor(ToD2D(Theme::Back()));
             target_->DrawRoundedRectangle(D2D1::RoundedRect({ r.left + 3.75f, r.top + 3.75f, r.right - 3.75f, r.bottom - 3.75f }, 2, 2), brush.Get(), 1.5f);
         }
         const double luminance = color ? 0.299 * color->r + 0.587 * color->g + 0.114 * color->b : 0;
-        const COLORREF label = color ? (luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255)) : GetSysColor(COLOR_BTNTEXT);
+        const COLORREF label = color ? (luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255)) : Theme::Text();
         if (focused && i == focus_) {
             brush->SetColor(ToD2D(label));
             target_->DrawRectangle({ r.left + 5.5f, r.top + 5.5f, r.right - 5.5f, r.bottom - 5.5f }, brush.Get(), 1.0f);

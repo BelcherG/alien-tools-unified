@@ -3,6 +3,7 @@
 #include <windowsx.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <shlobj_core.h>
 #include <tlhelp32.h>
@@ -14,6 +15,7 @@
 #include "Log.h"
 #include "Report.h"
 #include "SingleInstance.h"
+#include "Theme.h"
 #include "resource.h"
 
 #pragma comment(lib, "comctl32.lib")
@@ -53,7 +55,7 @@ constexpr UINT kTrayMessage = WM_APP + 3;
 constexpr UINT kLightsWaitMs = 4000; // For the thermal mode, which normally takes about a second.
 
 // Amber, so the status stands out from the rest of the window.
-constexpr Canvas::Colors kBannerColors{ RGB(255, 193, 7), RGB(0, 0, 0) };
+constexpr COLORREF kAmber = RGB(255, 193, 7);
 
 struct PageInfo {
     const wchar_t* navigationText;
@@ -73,7 +75,20 @@ UINT TaskbarCreatedMessage() { // Sent after Explorer restarts, when all icons a
     return message;
 }
 
-Canvas::Colors PanelColors() { return { GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT) }; }
+// By position only: ChildWindowFromPointEx finds nothing at a transparent spot of a layered window.
+HWND ControlAt(HWND parent, POINT screen) {
+    for (HWND child = GetWindow(parent, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        RECT area{};
+        if (IsWindowVisible(child) && IsWindowEnabled(child) && !(GetWindowLongPtrW(child, GWL_EXSTYLE) & WS_EX_TRANSPARENT)
+            && GetWindowRect(child, &area) && PtInRect(&area, screen))
+            return ControlAt(child, screen);
+    }
+    return parent;
+}
+
+Canvas::Colors PanelColors() {
+    return { Theme::Back(), Theme::Text(), Theme::Muted(), Theme::Dark() ? Theme::Field() : Theme::Back(), Theme::Dark() ? Theme::Border() : Theme::Text() };
+}
 
 bool HighContrast() {
     HIGHCONTRASTW info{ sizeof(info) };
@@ -116,8 +131,11 @@ ThermalSimulation ThermalScenario(Simulation simulation) {
     }
 }
 
-Canvas::Colors BannerColors() {
-    return HighContrast() ? Canvas::Colors{ GetSysColor(COLOR_HIGHLIGHT), GetSysColor(COLOR_HIGHLIGHTTEXT) } : kBannerColors;
+Canvas::Colors BannerColors(bool control) {
+    if (Theme::Dark())
+        return { Theme::Back(), control ? Theme::Accent() : kAmber, Theme::Text(), Theme::Back(), Theme::Back() };
+    const COLORREF back = HighContrast() ? GetSysColor(COLOR_HIGHLIGHT) : kAmber, text = HighContrast() ? GetSysColor(COLOR_HIGHLIGHTTEXT) : RGB(0, 0, 0);
+    return { back, text, text, back, text };
 }
 
 } // namespace
@@ -143,7 +161,6 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
     wc.hInstance = instance;
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
     wc.lpszClassName = kClassName;
     if (!RegisterClassExW(&wc) || !Canvas::RegisterWindowClass(instance)) {
         Log::Error(std::format(L"Window class registration failed ({}).", GetLastError()));
@@ -162,6 +179,7 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
     dpi_ = GetDpiForWindow(window_);
     SetWindowPos(window_, nullptr, 0, 0, Scale(kDefaultWidth), Scale(kDefaultHeight),
         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    aurora_ = std::make_unique<Aurora>(window_);
     Layout();
     SelectPage(Page::Dashboard);
     // Windows blocks messages from ordinary programs to one that runs as administrator. These two only show the window or the icon.
@@ -169,8 +187,7 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
         ChangeWindowMessageFilterEx(window_, message, MSGFLT_ALLOW, nullptr);
     AddTrayIcon();
     if (!hidden_) {
-        ShowWindow(window_, showCommand);
-        UpdateWindow(window_);
+        Reveal(showCommand);
     }
     Log::Info(std::format(L"Main window ready at {} DPI.", dpi_));
     StartMonitoring();
@@ -200,6 +217,9 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         AddTrayIcon();
         return 0;
     }
+
+    if (LRESULT result = 0; Theme::Handle(window_, message, wParam, lParam, result))
+        return result;
 
     switch (message) {
     case WM_SYSCOMMAND: // The close button and Alt+F4. WM_CLOSE by itself, from Exit or another program, ends the application.
@@ -237,6 +257,8 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             ReleaseLights();
         } else if (wParam == kTrayTimerId) {
             AddTrayIcon();
+        } else if (aurora_) {
+            aurora_->OnTimer(wParam);
         }
         return 0;
     case kSimulatePowerMessage:
@@ -275,10 +297,20 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_THEMECHANGED:
         ApplyColors();
         break;
-    case WM_CTLCOLORSTATIC: // Statics, group boxes and radio buttons use the window background.
-        SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
-        SetBkColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOW));
-        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+    case WM_ACTIVATEAPP:
+        inFocus_ = wParam != 0;
+        UpdateAurora();
+        return 0;
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: { // Clicks on a transparent spot of a control, such as between the letters of a check box, arrive here.
+        POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        ClientToScreen(window_, &at);
+        const HWND target = ControlAt(window_, at);
+        ScreenToClient(target, &at);
+        if (target != window_ && Theme::Dark())
+            SendMessageW(target, WM_LBUTTONDOWN, wParam, MAKELPARAM(at.x, at.y));
+        return 0;
+    }
     case WM_COMMAND: {
         const int id = LOWORD(wParam);
         if (HIWORD(wParam) != BN_CLICKED)
@@ -295,6 +327,10 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         }
         if (id == IDC_SETTINGS_STARTUP || id == IDC_SETTINGS_UPDATE) {
             ChangeStartup(id == IDC_SETTINGS_UPDATE || !startupState_.on);
+            return 0;
+        }
+        if (id == IDC_SETTINGS_DARK || id == IDC_SETTINGS_AURORA) {
+            ChangeAppearance(id);
             return 0;
         }
         if (id == IDM_TRAY_OPEN) {
@@ -334,6 +370,7 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_NCDESTROY: {
         const HWND window = window_;
+        aurora_.reset();
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
         window_ = nullptr;
         return DefWindowProcW(window, message, wParam, lParam);
@@ -344,7 +381,13 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
 
 bool ShellWindow::CreateChildren() {
     banner_ = std::make_unique<Canvas>(graphics_,
-        CanvasContent{}, BannerColors());
+        CanvasContent{}, Canvas::Colors{});
+    Theme::Initialize(graphics_.d2d.Get());
+    if (const auto& logs = Log::Directory(); !logs.empty()) {
+        appearanceFile_ = logs.substr(0, logs.find_last_of(L'\\')) + (simulation_ ? L"\\appearance-simulated.ini" : L"\\appearance.ini");
+        appearance_.Load(appearanceFile_);
+    }
+    Theme::SetDark(appearance_.dark);
     if (!banner_->Create(window_))
         return false;
     ShowWindow(banner_->Window(), SW_SHOWNA);
@@ -363,8 +406,8 @@ bool ShellWindow::CreateChildren() {
 
     if (!CreateLightingPage() || !CreateCoolingPage() || !CreateSettingsControls())
         return false;
-    ApplyFont();
     ShowControlStatus();
+    ApplyFont();
     cooling_->SetShowModeOnLights(lighting_->ModeLights());
     UpdatePowerSource(); // Before control starts, so that the rear lights do not flash on battery.
     if (restoreLighting_ && lighting_->SavedCooling())
@@ -520,6 +563,7 @@ void ShellWindow::ShowControlStatus() {
             : lighting ? L"Lighting changes when you press Apply. The rear lights are off on battery. Fans are not controlled."
                        : L"This application is not controlling your fans, power settings or lighting." },
     } });
+    banner_->SetColors(BannerColors(lighting || cooling));
     SetWindowTextW(window_, std::format(L"AlienTools Unified - {}{}", lighting && cooling ? L"Lighting and Cooling Control On"
         : lighting ? L"Lighting Control On" : cooling ? L"Cooling Control On" : L"Monitor Only",
         simulation_ ? L" (simulated data)" : L"").c_str());
@@ -587,6 +631,7 @@ void ShellWindow::ShowTrayMenu(POINT at) {
 void ShellWindow::Hide() {
     ShowWindow(window_, SW_HIDE);
     hidden_ = true;
+    UpdateAurora();
     UpdateNeeds();
     Log::Info(L"Window closed; still running in the notification area.");
     if (std::exchange(hintShown_, true))
@@ -637,6 +682,12 @@ bool ShellWindow::CreateSettingsControls() {
         0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_UPDATE)), instance_, nullptr);
     startupNote_ = CreateWindowExW(0, WC_STATICW, L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
         0, 0, 0, 0, window_, nullptr, instance_, nullptr);
+    appearanceGroup_ = CreateWindowExW(WS_EX_TRANSPARENT, WC_BUTTONW, L"Appearance", WS_CHILD | BS_GROUPBOX | WS_GROUP,
+        0, 0, 0, 0, window_, nullptr, instance_, nullptr);
+    dark_ = CreateWindowExW(0, WC_BUTTONW, L"Dar&k mode", WS_CHILD | WS_TABSTOP | BS_CHECKBOX,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_DARK)), instance_, nullptr);
+    auroraBox_ = CreateWindowExW(0, WC_BUTTONW, L"&Aurora background while the app is in focus", WS_CHILD | WS_TABSTOP | BS_CHECKBOX,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_AURORA)), instance_, nullptr);
 
     const auto status = Log::IsOpen()
         ? L"Logging to: " + Log::Directory() + L"\\alien-unified.log"
@@ -666,6 +717,8 @@ void ShellWindow::ApplyFont() {
     NONCLIENTMETRICSW metrics{ sizeof(metrics) };
     if (!SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi_))
         return;
+    if (Theme::Dark()) // ClearType's colored edges do not suit a transparent background.
+        metrics.lfMessageFont.lfQuality = ANTIALIASED_QUALITY;
     const HFONT font = CreateFontIndirectW(&metrics.lfMessageFont);
     if (!font)
         return;
@@ -680,8 +733,35 @@ void ShellWindow::ApplyFont() {
     font_ = font;
 }
 
+// The card and the aurora are only there while the window is, and the aurora moves only while the application is in focus.
+void ShellWindow::UpdateAurora() {
+    if (aurora_)
+        aurora_->Show(Theme::Dark() && !hidden_, appearance_.aurora && inFocus_);
+}
+
+void ShellWindow::ApplyTheme() {
+    if (!shown_)
+        return; // Reveal does it.
+    Button_SetCheck(dark_, appearance_.dark ? BST_CHECKED : BST_UNCHECKED);
+    Button_SetCheck(auroraBox_, appearance_.aurora ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(auroraBox_, Theme::Dark());
+    ApplyFont();
+    Theme::ApplyToWindow(window_);
+    UpdateAurora();
+}
+
+void ShellWindow::ChangeAppearance(int id) {
+    (id == IDC_SETTINGS_DARK ? appearance_.dark : appearance_.aurora) ^= true;
+    if (!appearanceFile_.empty() && !appearance_.Save(appearanceFile_))
+        Log::Warning(std::format(L"The appearance could not be saved ({}).", GetLastError()));
+    ApplyColors();
+    ApplyTheme();
+}
+
 void ShellWindow::ApplyColors() {
-    banner_->SetColors(BannerColors());
+    if (Theme::SetDark(appearance_.dark)) // Also when high contrast is turned on or off.
+        ApplyTheme();
+    banner_->SetColors(BannerColors(lighting_->ControlActive() || cooling_->ControlActive()));
     for (const auto& panel : panels_)
         panel->SetColors(PanelColors());
     lighting_->Refresh();
@@ -700,6 +780,8 @@ void ShellWindow::Layout() {
     };
 
     place(banner_->Window(), 0, 0, client.right, banner);
+    if (aurora_)
+        aurora_->Place({ client.right, client.bottom }, { nav, banner, client.right - gap, client.bottom - gap });
     const int button = Scale(kNavButtonHeight);
     for (int i = 0; i < kPageCount; ++i)
         place(navigation_[i], gap, banner + gap + i * (button + gap / 2), nav - 2 * gap, button);
@@ -708,9 +790,9 @@ void ShellWindow::Layout() {
     const int panelHeight = client.bottom - banner;
     for (int i = 0; i < kPageCount; ++i)
         place(panels_[i]->Window(), nav, banner, client.right - nav,
-            HasControls(static_cast<Page>(i)) ? Scale(kHeadingHeight) : panelHeight);
-    place(cooling_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
-    place(lighting_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
+            HasControls(static_cast<Page>(i)) ? Scale(kHeadingHeight) : panelHeight - gap);
+    place(cooling_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - 2 * gap);
+    place(lighting_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - 2 * gap);
 
     const int left = nav + Scale(20), startup = banner + Scale(kHeadingHeight), width = client.right - left - Scale(20);
     const int update = Scale(170);
@@ -718,11 +800,15 @@ void ShellWindow::Layout() {
     place(startup_, left + 2 * gap, startup + Scale(24), width - 5 * gap - update, Scale(24));
     place(startupUpdate_, left + width - 2 * gap - update, startup + Scale(20), update, Scale(30));
     place(startupNote_, left + 2 * gap, startup + Scale(56), width - 4 * gap, Scale(38));
-    const int top = startup + Scale(100) + gap;
-    place(logGroup_, left, top, width, Scale(138));
-    place(logStatus_, left + 2 * gap, top + Scale(26), width - 4 * gap, Scale(60));
-    place(openLogs_, left + 2 * gap, top + Scale(94), Scale(140), Scale(30));
-    const int diagnostics = top + Scale(138) + gap, diagnosticsHeight = client.bottom - diagnostics - gap;
+    const int look = startup + Scale(100) + gap;
+    place(appearanceGroup_, left, look, width, Scale(58));
+    place(dark_, left + 2 * gap, look + Scale(24), Scale(130), Scale(24));
+    place(auroraBox_, left + 2 * gap + Scale(140), look + Scale(24), width - 4 * gap - Scale(140), Scale(24));
+    const int top = look + Scale(58) + gap;
+    place(logGroup_, left, top, width, Scale(108));
+    place(logStatus_, left + 2 * gap, top + Scale(26), width - 4 * gap, Scale(38));
+    place(openLogs_, left + 2 * gap, top + Scale(68), Scale(140), Scale(30));
+    const int diagnostics = top + Scale(108) + gap, diagnosticsHeight = client.bottom - diagnostics - 2 * gap;
     place(diagnosticsGroup_, left, diagnostics, width, diagnosticsHeight);
     place(report_, left + 2 * gap, diagnostics + Scale(24), width - 4 * gap, diagnosticsHeight - Scale(24 + 46));
     place(exportReport_, left + 2 * gap, diagnostics + diagnosticsHeight - Scale(40), Scale(140), Scale(30));
@@ -815,9 +901,23 @@ void ShellWindow::ExportReport() {
     Log::Info(L"Diagnostic report exported.");
 }
 
+// Controls made transparent while the window has never been shown stay invisible. So that happens after showing it the
+// first time, with the window kept off the screen until everything is drawn.
+void ShellWindow::Reveal(int showCommand) {
+    const auto cloak = [this](BOOL on) { DwmSetWindowAttribute(window_, DWMWA_CLOAK, &on, sizeof(on)); };
+    cloak(TRUE);
+    ShowWindow(window_, showCommand);
+    if (!std::exchange(shown_, true))
+        ApplyTheme();
+    RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    DwmFlush();
+    cloak(FALSE);
+}
+
 void ShellWindow::Activate() {
     if (std::exchange(hidden_, false)) {
-        ShowWindow(window_, SW_SHOW);
+        UpdateAurora();
+        Reveal(SW_SHOW);
         UpdateNeeds();
     }
     if (IsIconic(window_))

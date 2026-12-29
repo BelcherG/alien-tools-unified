@@ -95,10 +95,6 @@ LRESULT Canvas::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_ERASEBKGND:
         return 1; // Paint covers the whole client area.
-    case WM_SIZE:
-        if (target_ && FAILED(target_->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)))))
-            target_.Reset();
-        return 0;
     case WM_DPICHANGED_AFTERPARENT:
         target_.Reset(); // Recreated with the new DPI.
         InvalidateRect(window_, nullptr, FALSE);
@@ -117,13 +113,11 @@ LRESULT Canvas::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
 HRESULT Canvas::EnsureTarget() {
     if (target_)
         return S_OK;
-    RECT client{};
-    GetClientRect(window_, &client);
     const float dpi = static_cast<float>(GetDpiForWindow(window_));
-    return factories_.d2d->CreateHwndRenderTarget(
-        D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), dpi, dpi),
-        D2D1::HwndRenderTargetProperties(window_, D2D1::SizeU(client.right, client.bottom)),
-        target_.ReleaseAndGetAddressOf());
+    // Draws through GDI, because a window with a transparent color cannot be drawn to directly.
+    const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), dpi, dpi);
+    return factories_.d2d->CreateDCRenderTarget(&properties, target_.ReleaseAndGetAddressOf());
 }
 
 HRESULT Canvas::DrawTextIn(const std::wstring& text, float size, bool bold, D2D1_RECT_F area, ID2D1Brush* brush, float& height) {
@@ -144,13 +138,23 @@ HRESULT Canvas::DrawTextIn(const std::wstring& text, float size, bool bold, D2D1
     return result;
 }
 
-HRESULT Canvas::Draw() {
+HRESULT Canvas::Draw(HDC dc) {
     HRESULT result = EnsureTarget();
+    RECT client{};
+    GetClientRect(window_, &client);
+    if (SUCCEEDED(result))
+        result = target_->BindDC(dc, &client);
     if (FAILED(result))
         return result;
 
-    ComPtr<ID2D1SolidColorBrush> brush;
+    ComPtr<ID2D1SolidColorBrush> brush, muted, tileFill, border;
     result = target_->CreateSolidColorBrush(ToD2D(colors_.text), &brush);
+    if (SUCCEEDED(result))
+        result = target_->CreateSolidColorBrush(ToD2D(colors_.muted), &muted);
+    if (SUCCEEDED(result))
+        result = target_->CreateSolidColorBrush(ToD2D(colors_.tile), &tileFill);
+    if (SUCCEEDED(result))
+        result = target_->CreateSolidColorBrush(ToD2D(colors_.border), &border);
     if (FAILED(result))
         return result;
 
@@ -163,7 +167,7 @@ HRESULT Canvas::Draw() {
         for (const auto& line : lines) {
             float height = 0;
             if (SUCCEEDED(result))
-                result = DrawTextIn(line.text, line.size, line.bold, { kMarginX, y, right, size.height }, brush.Get(), height);
+                result = DrawTextIn(line.text, line.size, line.bold, { kMarginX, y, right, size.height }, line.bold ? brush.Get() : muted.Get(), height);
             y += height + kLineGap;
         }
     };
@@ -179,10 +183,11 @@ HRESULT Canvas::Draw() {
             const float left = kMarginX + (i % columns) * (tileWidth + kTileGap);
             const float top = y + (i / columns) * (kTileHeight + kTileGap);
             const D2D1_RECT_F box{ left, top, left + tileWidth, top + kTileHeight };
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(box, 4.0f, 4.0f), brush.Get());
+            target_->FillRoundedRectangle(D2D1::RoundedRect(box, 8.0f, 8.0f), tileFill.Get());
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(box, 8.0f, 8.0f), border.Get());
             float height = 0;
             if (SUCCEEDED(result))
-                result = DrawTextIn(tile.label, 13.0f, false, { left + 12, top + 9, box.right - 6, box.bottom }, brush.Get(), height);
+                result = DrawTextIn(tile.label, 13.0f, false, { left + 12, top + 9, box.right - 6, box.bottom }, muted.Get(), height);
             if (SUCCEEDED(result))
                 result = DrawTextIn(tile.value, 26.0f, true, { left + 12, top + 30, box.right - 6, box.bottom }, brush.Get(), height);
         }
@@ -196,10 +201,10 @@ HRESULT Canvas::Draw() {
 void Canvas::Paint() {
     PAINTSTRUCT ps{};
     const HDC dc = BeginPaint(window_, &ps);
-    HRESULT result = Draw();
+    HRESULT result = Draw(dc);
     if (result == D2DERR_RECREATE_TARGET) { // The display device was lost: retry once.
         target_.Reset();
-        result = Draw();
+        result = Draw(dc);
     }
     if (FAILED(result)) {
         target_.Reset();

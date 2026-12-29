@@ -39,7 +39,10 @@ class Canvas {
 public:
     struct Colors {
         COLORREF background;
-        COLORREF text;
+        COLORREF text;  // Headings and values.
+        COLORREF muted; // Everything else.
+        COLORREF tile;
+        COLORREF border;
     };
 
     Canvas(const GraphicsFactories& factories, CanvasContent content, Colors colors);
@@ -58,7 +61,7 @@ private:
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
 
     void Paint();
-    HRESULT Draw();
+    HRESULT Draw(HDC dc);
     HRESULT EnsureTarget();
     HRESULT DrawTextIn(const std::wstring& text, float size, bool bold, D2D1_RECT_F area, ID2D1Brush* brush, float& height);
     void PaintFallback(HDC dc) const;
@@ -69,5 +72,5 @@ private:
     Colors colors_;
     HWND window_ = nullptr;
     bool failureLogged_ = false;
-    Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> target_;
+    Microsoft::WRL::ComPtr<ID2D1DCRenderTarget> target_;
 };

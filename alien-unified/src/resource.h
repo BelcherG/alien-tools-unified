@@ -11,6 +11,8 @@
 #define IDC_SETTINGS_EXPORT     1103
 #define IDC_SETTINGS_STARTUP    1104
 #define IDC_SETTINGS_UPDATE     1105
+#define IDC_SETTINGS_DARK       1106
+#define IDC_SETTINGS_AURORA     1107
 
 // Menu of the notification area icon. Modes: IDM_TRAY_MODE + position in the list.
 #define IDM_TRAY_OPEN           1401

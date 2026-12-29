@@ -8,6 +8,7 @@
 
 #include "Log.h"
 #include "Report.h"
+#include "Theme.h"
 #include "resource.h"
 
 namespace {
@@ -34,7 +35,6 @@ bool CoolingPage::Create(HWND parent) {
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
     wc.lpszClassName = kClass;
     if (!RegisterClassExW(&wc))
         return false;
@@ -54,6 +54,8 @@ LRESULT CALLBACK CoolingPage::WindowProc(HWND window, UINT message, WPARAM wPara
 }
 
 LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
+    if (LRESULT result = 0; Theme::Handle(window_, message, wParam, lParam, result))
+        return result;
     switch (message) {
     case WM_CREATE:
         return CreateControls() ? 0 : -1;
@@ -67,10 +69,6 @@ LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         Update();
         actions_.modeLightsChanged();
         return 0;
-    case WM_CTLCOLORSTATIC:
-        SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
-        SetBkColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOW));
-        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
     case WM_COMMAND:
         if (HIWORD(wParam) != BN_CLICKED)
             break;
@@ -122,7 +120,7 @@ bool CoolingPage::CreateControls() {
         column.iSubItem = i;
         ListView_InsertColumn(Item(IDC_COOLING_POWER), i, &column);
     }
-    Button_SetElevationRequiredState(Item(IDC_COOLING_ADMIN), TRUE);
+    Theme::ShowShield(Item(IDC_COOLING_ADMIN));
     Update();
     return true;
 }

@@ -28,7 +28,7 @@ public:
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
-    HRESULT Draw();
+    HRESULT Draw(HDC dc);
     D2D1_RECT_F ZoneRect(const LightZone& zone, D2D1_SIZE_F size) const;
     void Toggle(size_t zone);
     void MoveFocus(WPARAM key);
@@ -44,5 +44,5 @@ private:
     std::map<BYTE, LightEffect> zoneEffects_;
     std::function<void()> selectionChanged_;
     HWND window_ = nullptr;
-    Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> target_;
+    Microsoft::WRL::ComPtr<ID2D1DCRenderTarget> target_;
 };

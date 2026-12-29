@@ -6,6 +6,8 @@
 #include <memory>
 #include <optional>
 
+#include "Appearance.h"
+#include "Aurora.h"
 #include "Canvas.h"
 #include "CoolingPage.h"
 #include "LightingPage.h"
@@ -51,6 +53,7 @@ private:
     void UpdateTrayIcon();
     void ShowTrayMenu(POINT at);
     void Hide();
+    void Reveal(int showCommand);
     void UpdateNeeds();
     void ShowStartup();
     void ChangeStartup(bool on);
@@ -60,6 +63,9 @@ private:
     void ExportReport();
     void ApplyFont();
     void ApplyColors();
+    void ApplyTheme();
+    void ChangeAppearance(int id);
+    void UpdateAurora();
     void Layout();
     void SelectPage(Page page);
     void Activate();
@@ -90,14 +96,17 @@ private:
     HWND startup_ = nullptr;
     HWND startupNote_ = nullptr;
     HWND startupUpdate_ = nullptr;
+    HWND appearanceGroup_ = nullptr;
+    HWND dark_ = nullptr;
+    HWND auroraBox_ = nullptr;
     HWND logGroup_ = nullptr;
     HWND logStatus_ = nullptr;
     HWND openLogs_ = nullptr;
     HWND diagnosticsGroup_ = nullptr;
     HWND report_ = nullptr;
     HWND exportReport_ = nullptr;
-    std::array<HWND, 10> SettingsControls() const {
-        return { startupGroup_, startup_, startupNote_, startupUpdate_, logGroup_, logStatus_, openLogs_, diagnosticsGroup_, report_, exportReport_ };
+    std::array<HWND, 13> SettingsControls() const {
+        return { startupGroup_, startup_, startupNote_, startupUpdate_, appearanceGroup_, dark_, auroraBox_, logGroup_, logStatus_, openLogs_, diagnosticsGroup_, report_, exportReport_ };
     }
 
     std::optional<Simulation> simulation_;
@@ -106,5 +115,10 @@ private:
     bool hintShown_; // That closing the window does not end the application.
     NOTIFYICONDATAW tray_{}; // cbSize is 0 while there is no icon.
     Startup::State startupState_;
+    Appearance appearance_;
+    std::wstring appearanceFile_;
+    std::unique_ptr<Aurora> aurora_;
+    bool shown_ = false; // At least once.
+    bool inFocus_ = false; // One of the application's windows is active.
     Monitor monitor_;
 };

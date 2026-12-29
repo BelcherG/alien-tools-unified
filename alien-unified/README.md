@@ -42,6 +42,16 @@ Closing the window leaves the application running, with an icon in the notificat
 - **After building a new version:** exit the running copy, start the new build and press **Update installed copy**.
 - **Turning it off** removes the task, and the copy unless it is running.
 
+## Appearance
+
+Dark mode is on by default, with an aurora behind the controls. Both can be turned off on the Settings page.
+
+- **The aurora shows only while the application is in focus.** Otherwise it fades out and is removed, and nothing moves. If animation is turned off in Windows, it stands still.
+- **Cost:** it moves in about 30 small steps a second. Measured on the RTX 4080 Laptop, graphics power was 11.0 W with it and 10.8 W without.
+- High contrast in Windows always uses the system colors.
+
+The choices are in `%LOCALAPPDATA%\AlienToolsUnified\appearance.ini`.
+
 ## Safety rules
 
 - Starting the application or opening the Dashboard must never change fans, CPU boost, power plans or thermal profiles. It applies the last lighting only if the user turned lighting control on and has not turned it off. `--no-restore` starts without that.
@@ -69,6 +79,9 @@ Closing the window leaves the application running, with an icon in the notificat
 | `src/Startup.*` | Starting with Windows: the scheduled task and the copy in Program Files |
 | `src/SingleInstance.*` | One instance per Windows session; a second launch activates the first |
 | `src/ShellWindow.*` | Main window, navigation, status banner, notification area icon, settings form (standard Windows controls) |
+| `src/Theme.*` | Dark mode: colors and drawing of the standard controls |
+| `src/Aurora.*` | Aurora and card behind the controls (DirectComposition) |
+| `src/Appearance.h` | Saved appearance choices |
 | `src/Canvas.*` | Direct2D/DirectWrite child window: text and value tiles |
 | `src/HardwareReader.h` | Read-only hardware interface and the data it returns |
 | `src/LiveReader.cpp` | Reads real hardware through the AlienFan SDK |
