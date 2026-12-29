@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: colors, brightness and effects passed the live test, except for the restart check.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
+**Status: colors, brightness and effects passed the live test. The user chose to skip the full shutdown check.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
 
 ## Result
 
@@ -68,7 +68,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 - **Chassis.** Pulse, Breathing, Morph, Spectrum and Rainbow are lists of steps for each zone. Starting a change clears the running animation, so the effects of all zones are sent again each time. OpenRGB does the same.
 - **Keyboard.** The controller runs its effects on the whole keyboard. A key color first turns the effect off. The keys not selected then have an unknown color.
 - **Keyboard Spectrum and Rainbow.** The bytes come from [USB recordings of Alienware Command Center](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3877) on the same laptop model and keyboard (`0d62:d2b0`). Spectrum is effect 14; Rainbow is effect 3 with the controller's own colors. The recordings do not show what the last byte (1 or 5) means. Both work on this laptop.
-- **Unknown until tested:** whether an effect survives a restart.
+- **Restart.** Whether an effect survives is not reliable, according to the user. See the test log.
 
 ## Safeguards
 
@@ -109,8 +109,8 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 8, 2026-12-29: chassis effects | Breathing (Rear Alienhead) and Rainbow (both stadium zones) work at the same time, and a solid color on one zone leaves the effects of the others running. A solid color stops Breathing. All commands accepted; power settings and registry unchanged. Fading was choppy at speeds 5 and 10 with tempo 250, so fades now use 15. With 15 the user called Breathing, Morph, Spectrum and Rainbow very smooth. Pulse keeps 250 and works |
 | 9, 2026-12-29: keyboard effects | Breathing, Pulse, Morph, Side Wave and Bounce work, and speed 10 is faster than 1. Typing works. A solid color ends an effect. Effects 4 (Dual Wave) and 11 (Laser) were accepted but did not work, so they were removed. Effect 14, called Rainbow upstream, is Spectrum. All commands accepted; power settings and registry unchanged |
 | 10, 2026-12-29: brightness during effects | Passed at 37% and 100%, both devices |
-| 11, 2026-12-29: keyboard Spectrum and Rainbow | Passed with the recorded commands. Rainbow looks choppy at speeds 5 and 6, and smooth but too fast at 10; its command has no known value for smoothness. The user reports that the rainbow set in the BIOS looks much smoother. How the BIOS does it is unknown |
-| Restart check | Not done yet. The user reports that the BIOS seems to set the lighting before Windows or any application starts |
+| 11, 2026-12-29: keyboard Spectrum and Rainbow | Passed with the recorded commands. Rainbow looks choppy at speeds 5 and 6, and smooth but too fast at 10; its command has no known value for smoothness. The user reports that the rainbow shown before Windows starts looks much smoother. The BIOS has no setting for it, and what produces it is unknown |
+| Restart check | Skipped by the user, not tested. From earlier shutdowns the user reports that effects are sometimes kept and sometimes not. Something sets the lighting before Windows starts, and the BIOS has no setting for it. The application must therefore not assume that lighting survives a restart |
 
 ## Live test plan (approved, run in stages by the user)
 
