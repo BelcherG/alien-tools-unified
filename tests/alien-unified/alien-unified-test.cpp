@@ -9,7 +9,7 @@
 #include "FakeHid.h"
 #include "HardwareReader.h"
 #include "Monitor.h"
-#include "ReadOnlyWmi.h"
+#include "FirmwareFilter.h"
 #include "Report.h"
 #include "RgbDetection.h"
 #include "SystemIdentity.h"
@@ -19,9 +19,11 @@
 #include "alienfan-SDK.h"
 #pragma warning(pop)
 
+void RunThermalTests(void (*check)(bool ok, const char* what));
+
 namespace {
 
-int g_failures = 0;
+int g_failures = 0; // Failed checks.
 void Check(bool ok, const char* what) {
     printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     g_failures += !ok;
@@ -73,7 +75,7 @@ void TestSettersBlocked() {
     g_firmware.Reset();
     {
         AlienFan_SDK::Control control;
-        auto* guard = new ReadOnlyWmi(control.m_WbemServices);
+        auto* guard = new FirmwareFilter(control.m_WbemServices, IsReadOnlyFirmwareCall);
         control.m_WbemServices = guard;
         Check(control.Probe(false), "the SDK finds the fake firmware through the filter");
         control.isGmode = control.isTcc = control.isXMP = true;
@@ -262,6 +264,7 @@ int main() {
     TestReport();
     TestMonitor();
     RunLightingTests(Check);
+    RunThermalTests(Check);
     printf("\nfailures: %d\n", g_failures);
     return g_failures;
 }

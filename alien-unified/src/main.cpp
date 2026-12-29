@@ -1,9 +1,9 @@
-// AlienTools Unified. Phase 3: read-only monitoring, and lighting control that the user turns on.
+// AlienTools Unified. Read-only monitoring, and lighting and cooling control that the user turns on.
 //
-// It must not write to fans, power settings or the registry, and must not change lighting without a user action.
-// Monitoring reaches hardware only through HardwareReader, lighting only through LightingController. Do not add engine classes here without
+// It must not write to fan speeds, power settings or the registry, and must not change lighting or the thermal mode
+// unless the user turned that on. Hardware is reached only through HardwareReader, LightingController and ThermalController. Do not add engine classes here without
 // checking their constructors: MonHelper and EventHandler apply settings when created.
-// See docs/hardware-safety-audit.md and docs/lighting-safety-audit.md.
+// See the safety audits in docs.
 
 #include <windows.h>
 #include <commctrl.h>
@@ -38,6 +38,21 @@ std::optional<Simulation> SimulationFromCommandLine() {
     return result;
 }
 
+// "Restart as administrator" starts this copy with --wait-for=<process ID>, so the old copy can close first.
+void WaitForPreviousCopy() {
+    int count = 0;
+    if (wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count)) {
+        constexpr std::wstring_view kOption = L"--wait-for=";
+        for (int i = 1; i < count; ++i)
+            if (std::wstring_view(arguments[i]).starts_with(kOption))
+                if (const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, wcstoul(arguments[i] + kOption.size(), nullptr, 10))) {
+                    WaitForSingleObject(process, 15000);
+                    CloseHandle(process);
+                }
+        LocalFree(arguments);
+    }
+}
+
 int Run(HINSTANCE instance, int showCommand) {
     const INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&controls);
@@ -67,6 +82,7 @@ int Run(HINSTANCE instance, int showCommand) {
 } // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int showCommand) {
+    WaitForPreviousCopy();
     const SingleInstance guard;
     Log::Open(guard.IsPrimary());
 

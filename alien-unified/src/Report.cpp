@@ -89,7 +89,7 @@ CanvasContent DashboardContent(const HardwareSnapshot& s) {
     return content;
 }
 
-std::wstring BuildReport(const HardwareSnapshot& s, bool lightingControl) {
+std::wstring BuildReport(const HardwareSnapshot& s, bool lightingControl, bool coolingControl) {
     std::wstring r;
     const auto line = [&](const std::wstring& text) { r += text + L"\r\n"; };
     const auto section = [&](const wchar_t* title) { line(L""); line(title); };
@@ -99,7 +99,9 @@ std::wstring BuildReport(const HardwareSnapshot& s, bool lightingControl) {
         line(L"SIMULATED DATA. These values do not come from this computer.");
     line(L"Status: " + StatusText(s.status));
     line(L"Data source: " + OrUnknown(s.source));
-    line(lightingControl ? L"Mode: Lighting control on (fans and power are not controlled)" : L"Mode: Monitor Only (no hardware changes)");
+    line(lightingControl && coolingControl ? L"Mode: Lighting and cooling control on"
+        : lightingControl ? L"Mode: Lighting control on (fans and power are not controlled)"
+        : coolingControl ? L"Mode: Cooling control on (lighting is not controlled)" : L"Mode: Monitor Only (no hardware changes)");
 
     section(L"COMPUTER");
     line(L"  Manufacturer: " + OrUnknown(s.manufacturer));

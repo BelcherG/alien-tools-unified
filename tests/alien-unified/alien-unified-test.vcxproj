@@ -82,10 +82,15 @@
     <ClCompile Include="..\..\alien-unified\src\LiveReader.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Log.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Monitor.cpp" />
-    <ClCompile Include="..\..\alien-unified\src\ReadOnlyWmi.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\FirmwareFilter.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Report.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedLighting.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SimulatedReader.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\SimulatedThermal.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\LiveThermal.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\ThermalFilter.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\ThermalSession.cpp" />
+    <ClCompile Include="thermal-test.cpp" />
     <ClCompile Include="..\..\alien-unified\src\SystemIdentity.cpp" />
     <ClCompile Include="alien-unified-test.cpp" />
     <ClCompile Include="AlienFanSdkUnderTest.cpp" />

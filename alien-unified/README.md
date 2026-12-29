@@ -2,11 +2,23 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 3, lighting.** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. This is needed each time the application is opened; until then nothing is sent to the lights. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: Phase 4, cooling (thermal modes built, not yet tested on the laptop).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. This is needed each time the application is opened; until then nothing is sent to the lights. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
-Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: right-click the exe and choose **Run as administrator**. Cooling and Profiles are placeholders.
+Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
-To try the Dashboard and the Lighting page without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
+The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because this has only been tested with simulated hardware. G-Mode is only shown; it is switched with its key on the keyboard. An option shows the current mode as the color of the F1 key:
+
+| Mode | F1 |
+|---|---|
+| Quiet | Blue |
+| Cool | Cyan |
+| Balanced | Green |
+| Balanced Performance | Yellow |
+| Performance | Red |
+| G-Mode | Purple |
+| Manual or unknown | White |
+
+To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
 ## Safety rules
 
@@ -15,6 +27,7 @@ To try the Dashboard and the Lighting page without hardware, start the applicati
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
 - Lighting changes only while the user has enabled lighting control, and only when they press an Apply button. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
+- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |
@@ -35,7 +48,7 @@ To try the Dashboard and the Lighting page without hardware, start the applicati
 | `src/Canvas.*` | Direct2D/DirectWrite child window: text and value tiles |
 | `src/HardwareReader.h` | Read-only hardware interface and the data it returns |
 | `src/LiveReader.cpp` | Reads real hardware through the AlienFan SDK |
-| `src/ReadOnlyWmi.*` | Filter that passes only known read operations to the firmware |
+| `src/FirmwareFilter.*` | Filter that passes only known read operations to the firmware |
 | `src/RgbDetection.*` | Finds lighting controllers with the AlienRGB SDK, without its write functions |
 | `src/SystemIdentity.*` | Computer manufacturer and model |
 | `src/sdk/AlienFanSdk.cpp` | Compiles the AlienFan SDK by reference |
@@ -49,6 +62,12 @@ To try the Dashboard and the Lighting page without hardware, start the applicati
 | `src/LightingSession.*` | Runs lighting control on its own thread while it is enabled |
 | `src/LightMap.*` | Keys and chassis zones, from the upstream `devices.csv` inside the exe |
 | `src/LightMapView.*`, `src/LightingPage.*` | Lighting page |
+| `src/ThermalController.h` | The only interface that can change the thermal mode |
+| `src/LiveThermal.cpp` | Changes the thermal mode through the AlienFan SDK |
+| `src/ThermalFilter.*` | Passes only monitoring reads, the G-Mode status and the listed automatic modes |
+| `src/SimulatedThermal.cpp` | Thermal modes for testing |
+| `src/ThermalSession.*` | Runs cooling control on its own thread while it is enabled |
+| `src/CoolingPage.*` | Cooling page |
 | `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
@@ -68,7 +87,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights.
+Add `-p:LiveHardware=0` to build without monitoring. Add `-p:LiveLighting=0` to build without the code that sends to the lights. `-p:LiveCooling=1` includes the code that changes the thermal mode; do not use it before the live cooling test is approved.
 
 ## Tests
 
@@ -76,7 +95,7 @@ Build these like the application, then run them from `x64\<Configuration>\tests`
 
 | Project | Checks |
 |---|---|
-| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling, lighting commands |
+| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling, lighting and cooling commands |
 | `tests/power-mode-blink` | Caps Lock fix in the upstream fan code |
 
 ## Compiler version

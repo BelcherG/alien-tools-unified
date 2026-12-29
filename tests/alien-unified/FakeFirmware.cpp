@@ -110,6 +110,10 @@ int Respond(const std::wstring& method, DWORD args) {
     const BYTE operation = LOBYTE(args), first = HIBYTE(LOWORD(args));
     if (method == L"GetFanSensors")
         return first == 0x32 || first == 0x35 ? 1 : 6;
+    if (method == L"GameShiftStatus")
+        return operation == 1 ? g_firmware.gameShift ^= 1 : g_firmware.gameShift;
+    if (method == L"Thermal_Control" && operation == 1 && !g_firmware.ignoreModes)
+        g_firmware.mode = first;
     if (method != L"Thermal_Information")
         return 0;
     if (const auto it = g_firmware.overrides.find(args); it != g_firmware.overrides.end())
@@ -121,7 +125,7 @@ int Respond(const std::wstring& method, DWORD args) {
     switch (operation) {
     case 0x04: return first == 1 ? 61 : 52;
     case 0x05: return first == 0x32 ? 2300 : first == 0x33 ? 2100 : 0;
-    case 0x0b: return 0xa0;
+    case 0x0b: return g_firmware.failModeReadsAfter < 0 || g_firmware.failModeReadsAfter-- > 0 ? g_firmware.mode : (g_firmware.failModeReadsAfter = 0, -1);
     default: return 0;
     }
 }

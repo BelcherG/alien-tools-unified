@@ -2,6 +2,10 @@
 
 #include <algorithm>
 
+#include "ThermalController.h"
+
+std::atomic<int> g_simulatedThermalMode = 0xa0;
+
 namespace {
 
 class SimulatedReader final : public HardwareReader {
@@ -47,7 +51,7 @@ public:
         s.fans[1].rpm = value(fail || partial, 1950 + step * 15);
         s.fans[2].rpm = value(fail, 0);
         s.fans[3].rpm = value(fail || partial, 0);
-        s.thermalMode = value(fail || partial, 0xa0);
+        s.thermalMode = value(fail || partial, g_simulatedThermalMode);
         if (fail || partial)
             AddError(s, fail ? L"Simulated: every reading failed." : L"Simulated: some readings failed.");
         return !fail;

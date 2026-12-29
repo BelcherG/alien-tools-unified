@@ -20,6 +20,8 @@
     <LiveHardware Condition="'$(LiveHardware)'==''">1</LiveHardware>
     <!-- Lighting control, off until the user enables it in the application. -p:LiveLighting=0 builds without the code that sends to the lights. -->
     <LiveLighting Condition="'$(LiveLighting)'==''">1</LiveLighting>
+    <!-- Code that can change the thermal mode. Off until the live cooling test is approved; enable with -p:LiveCooling=1, which also needs LiveHardware=1. -->
+    <LiveCooling Condition="'$(LiveCooling)'==''">0</LiveCooling>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -47,7 +49,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\Common;$(ProjectDir)..\alienfan-tools\alienfan-SDK_v2;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>ALIENUNIFIED_LIVE_HARDWARE=$(LiveHardware);ALIENUNIFIED_LIVE_LIGHTING=$(LiveLighting);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIENUNIFIED_LIVE_HARDWARE=$(LiveHardware);ALIENUNIFIED_LIVE_LIGHTING=$(LiveLighting);ALIENUNIFIED_LIVE_COOLING=$(LiveCooling);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -76,6 +78,7 @@
   <ItemGroup>
     <ClCompile Include="..\Common\CustomMutex.cpp" />
     <ClCompile Include="src\Canvas.cpp" />
+    <ClCompile Include="src\CoolingPage.cpp" />
     <ClCompile Include="src\LightEffects.cpp" />
     <ClCompile Include="src\LightingFilter.cpp">
       <ExcludedFromBuild Condition="'$(LiveLighting)'!='1'">true</ExcludedFromBuild>
@@ -87,13 +90,16 @@
     <ClCompile Include="src\LiveLighting.cpp">
       <ExcludedFromBuild Condition="'$(LiveLighting)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="src\LiveThermal.cpp">
+      <ExcludedFromBuild Condition="'$(LiveCooling)'!='1'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="src\LiveReader.cpp">
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="src\Log.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Monitor.cpp" />
-    <ClCompile Include="src\ReadOnlyWmi.cpp">
+    <ClCompile Include="src\FirmwareFilter.cpp">
       <ExcludedFromBuild Condition="'$(LiveHardware)'!='1'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="src\Report.cpp" />
@@ -106,11 +112,17 @@
     <ClCompile Include="src\ShellWindow.cpp" />
     <ClCompile Include="src\SimulatedLighting.cpp" />
     <ClCompile Include="src\SimulatedReader.cpp" />
+    <ClCompile Include="src\SimulatedThermal.cpp" />
     <ClCompile Include="src\SingleInstance.cpp" />
     <ClCompile Include="src\SystemIdentity.cpp" />
+    <ClCompile Include="src\ThermalFilter.cpp">
+      <ExcludedFromBuild Condition="'$(LiveCooling)'!='1'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="src\ThermalSession.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Canvas.h" />
+    <ClInclude Include="src\CoolingPage.h" />
     <ClInclude Include="src\HardwareReader.h" />
     <ClInclude Include="src\LightingController.h" />
     <ClInclude Include="src\LightingFilter.h" />
@@ -120,13 +132,16 @@
     <ClInclude Include="src\LightMapView.h" />
     <ClInclude Include="src\Log.h" />
     <ClInclude Include="src\Monitor.h" />
-    <ClInclude Include="src\ReadOnlyWmi.h" />
+    <ClInclude Include="src\FirmwareFilter.h" />
     <ClInclude Include="src\Report.h" />
     <ClInclude Include="src\resource.h" />
     <ClInclude Include="src\RgbDetection.h" />
     <ClInclude Include="src\ShellWindow.h" />
     <ClInclude Include="src\SingleInstance.h" />
     <ClInclude Include="src\SystemIdentity.h" />
+    <ClInclude Include="src\ThermalController.h" />
+    <ClInclude Include="src\ThermalFilter.h" />
+    <ClInclude Include="src\ThermalSession.h" />
     <ClInclude Include="src\version.h" />
   </ItemGroup>
   <ItemGroup>

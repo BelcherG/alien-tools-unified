@@ -1,4 +1,4 @@
-#include "ReadOnlyWmi.h"
+#include "FirmwareFilter.h"
 
 #include <algorithm>
 #include <format>
@@ -37,7 +37,7 @@ bool IsReadOnlyFirmwareCall(std::wstring_view method, DWORD args) {
         [&](const Operation& allowed) { return allowed.code == operation && allowed.method == method; });
 }
 
-STDMETHODIMP ReadOnlyWmi::QueryInterface(REFIID iid, void** object) {
+STDMETHODIMP FirmwareFilter::QueryInterface(REFIID iid, void** object) {
     if (!object)
         return E_POINTER;
     if (iid == __uuidof(IUnknown) || iid == __uuidof(IWbemServices)) {
@@ -49,14 +49,14 @@ STDMETHODIMP ReadOnlyWmi::QueryInterface(REFIID iid, void** object) {
     return E_NOINTERFACE;
 }
 
-STDMETHODIMP_(ULONG) ReadOnlyWmi::Release() {
+STDMETHODIMP_(ULONG) FirmwareFilter::Release() {
     const ULONG left = --references_;
     if (!left)
         delete this;
     return left;
 }
 
-HRESULT ReadOnlyWmi::Refuse(std::wstring call) {
+HRESULT FirmwareFilter::Refuse(std::wstring call) {
     ++stats_.refused;
     auto& calls = stats_.refusedCalls;
     if (calls.size() < 20 && std::find(calls.begin(), calls.end(), call) == calls.end())
@@ -64,14 +64,14 @@ HRESULT ReadOnlyWmi::Refuse(std::wstring call) {
     return WBEM_E_METHOD_DISABLED;
 }
 
-HRESULT ReadOnlyWmi::Record(HRESULT result) {
+HRESULT FirmwareFilter::Record(HRESULT result) {
     lastError_ = FAILED(result) ? result : S_OK;
     if (result == WBEM_E_ACCESS_DENIED || result == E_ACCESSDENIED)
         accessDenied_ = true;
     return result;
 }
 
-STDMETHODIMP ReadOnlyWmi::GetObject(const BSTR path, long flags, IWbemContext* context, IWbemClassObject** object, IWbemCallResult** result) {
+STDMETHODIMP FirmwareFilter::GetObject(const BSTR path, long flags, IWbemContext* context, IWbemClassObject** object, IWbemCallResult** result) {
     if (!path || !object || wcscmp(path, kFirmwareClass))
         return Refuse(L"GetObject");
     ComPtr<IWbemClassObject> definition, parameters;
@@ -86,7 +86,7 @@ STDMETHODIMP ReadOnlyWmi::GetObject(const BSTR path, long flags, IWbemContext* c
     return hr;
 }
 
-STDMETHODIMP ReadOnlyWmi::CreateInstanceEnum(const BSTR filter, long flags, IWbemContext* context, IEnumWbemClassObject** enumerator) {
+STDMETHODIMP FirmwareFilter::CreateInstanceEnum(const BSTR filter, long flags, IWbemContext* context, IEnumWbemClassObject** enumerator) {
     if (!filter || !enumerator || wcscmp(filter, kFirmwareClass))
         return Refuse(L"CreateInstanceEnum");
     // Probe uses an uninitialized pointer if there is no instance, so check first. This also shows the real error.
@@ -104,7 +104,7 @@ STDMETHODIMP ReadOnlyWmi::CreateInstanceEnum(const BSTR filter, long flags, IWbe
     return Record(inner_->CreateInstanceEnum(filter, flags, context, enumerator));
 }
 
-STDMETHODIMP ReadOnlyWmi::ExecMethod(const BSTR path, const BSTR method, long flags, IWbemContext* context, IWbemClassObject* in,
+STDMETHODIMP FirmwareFilter::ExecMethod(const BSTR path, const BSTR method, long flags, IWbemContext* context, IWbemClassObject* in,
     IWbemClassObject** out, IWbemCallResult** result) {
     const std::wstring name = method ? method : L"(none)";
     VARIANT args{};
@@ -112,7 +112,7 @@ STDMETHODIMP ReadOnlyWmi::ExecMethod(const BSTR path, const BSTR method, long fl
         VariantClear(&args);
         return Refuse(name + L" with unexpected arguments");
     }
-    if (!IsReadOnlyFirmwareCall(name, args.ulVal))
+    if (!rule_(name, args.ulVal))
         return Refuse(std::format(L"{} operation 0x{:02X}", name, args.ulVal & 0xff));
     ++stats_.allowed;
     return Record(inner_->ExecMethod(path, method, flags, context, in, out, result));

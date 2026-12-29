@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 #include "Log.h"
-#include "ReadOnlyWmi.h"
+#include "FirmwareFilter.h"
 #include "RgbDetection.h"
 #include "SystemIdentity.h"
 
@@ -128,7 +128,7 @@ private:
             AddError(s, L"Could not connect to the firmware interface through WMI.");
             return;
         }
-        guard_ = new ReadOnlyWmi(control_->m_WbemServices);
+        guard_ = new FirmwareFilter(control_->m_WbemServices, IsReadOnlyFirmwareCall);
         control_->m_WbemServices = guard_; // The SDK releases it.
 
         // false: do not query disks.
@@ -179,7 +179,7 @@ private:
 
     bool comReady_ = false;
     std::unique_ptr<AlienFan_SDK::Control> control_;
-    ReadOnlyWmi* guard_ = nullptr; // Owned by control_.
+    FirmwareFilter* guard_ = nullptr; // Owned by control_.
     std::vector<int> sensorIndex_; // SDK index of each entry in temperatures.
 };
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "LightMapView.h"
@@ -27,6 +28,10 @@ public:
     bool ControlActive() const { return session_.Active(); }
     void Stop() { session_.Stop(); }
 
+    // Shows a color on the F1 key, or gives it back its earlier color if empty. Call it repeatedly: it sends only
+    // what is new, and only while lighting control is ready and no keyboard effect from this session is running.
+    void ShowOnF1(std::optional<LightColor> color);
+
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
@@ -44,6 +49,8 @@ private:
     Actions actions_;
     LightMapView map_;
     LightingSession session_;
+    std::vector<LightKey> f1_;
+    std::optional<LightColor> f1Shown_, f1Before_;
     COLORREF color_ = RGB(0, 120, 255), secondColor_ = RGB(255, 0, 128);
     COLORREF customColors_[16]{};
     HWND window_ = nullptr;

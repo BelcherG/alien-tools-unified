@@ -18,6 +18,9 @@ struct FakeFirmware {
     bool endlessResources = false;
     HRESULT classResult = S_OK, enumResult = S_OK, callResult = S_OK;
     bool failReadings = false;        // Temperatures, fan speeds and mode return -1.
+    int mode = 0xa0, gameShift = 0;   // gameShift: -1 as if the firmware does not know it.
+    bool ignoreModes = false;         // Mode commands succeed but change nothing.
+    int failModeReadsAfter = -1;      // Number of mode reads that still work.
     std::map<DWORD, int> overrides;   // Thermal_Information result by packed argument.
     // Observations
     std::vector<Call> calls;

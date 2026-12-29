@@ -56,7 +56,7 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 ## Safeguards
 
 1. **Interface.** The window receives plain data (`HardwareSnapshot`). `HardwareReader` has only `Connect` and `Poll`. The SDK object is private to `LiveReader.cpp`.
-2. **Firmware filter.** `ReadOnlyWmi` sits between the SDK and WMI. It passes the six operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
+2. **Firmware filter.** `FirmwareFilter` sits between the SDK and WMI. It passes the six operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
 3. **HID.** `RgbDetection.cpp` compiles the SDK with every sending function and registry write replaced by a function that fails.
 4. **Build switch.** Since the live test was accepted, default builds include read-only hardware access. `-p:LiveHardware=0` leaves it out.
 5. **Failure handling.** Failed or implausible readings show as `--`, never as old values. After three failed polls in a row, polling slows from 2 to 30 seconds.

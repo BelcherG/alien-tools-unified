@@ -1,0 +1,211 @@
+// Cooling control against fake firmware. Runs without contacting any hardware.
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <set>
+
+#include "FakeFirmware.h"
+#include "FirmwareFilter.h"
+#include "ThermalFilter.h"
+#include "ThermalSession.h"
+
+namespace {
+
+void (*Check)(bool ok, const char* what);
+using Status = ThermalState::Status;
+constexpr int kListed[] = { 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
+
+// Commands received by the firmware that are not reads, as mode codes. Anything unexpected becomes -1.
+std::vector<int> Changes() {
+    std::vector<int> changes;
+    for (const auto& call : g_firmware.calls) {
+        if (IsReadOnlyFirmwareCall(call.method, call.args) || (call.method == L"GameShiftStatus" && call.args == 2))
+            continue;
+        changes.push_back(call.method == L"Thermal_Control" && (call.args & 0xffff00ff) == 1 ? HIBYTE(LOWORD(call.args)) : -1);
+    }
+    return changes;
+}
+using Codes = std::vector<int>;
+
+ThermalState Wait(const ThermalSession& session) {
+    ThermalState state;
+    for (int i = 0; i < 500; ++i) {
+        state = session.State();
+        if (state.status != Status::Working)
+            break;
+        Sleep(10);
+    }
+    return state;
+}
+ThermalState Start(ThermalSession& session) {
+    session.Start([] { return CreateLiveThermal(); }, nullptr, 0);
+    return Wait(session);
+}
+ThermalState Set(ThermalSession& session, int mode) {
+    session.SetMode(mode);
+    return Wait(session);
+}
+bool Has(const std::wstring& text, const wchar_t* part) { return text.find(part) != std::wstring::npos; }
+
+void TestFilter() {
+    puts("\n[cooling filter]");
+    std::set<std::pair<std::wstring, DWORD>> allowed;
+    for (const auto* method : { L"Thermal_Information", L"Thermal_Control", L"GameShiftStatus", L"GetFanSensors", L"GetThermalInfo2",
+             L"SetThermalControl2", L"TccControl", L"MemoryOCControl", L"Set24BitsLEDColor", L"LEDBrightness", L"AmdRyzenPlatformOCControl", L"BIOSOCControl", L"" })
+        for (DWORD args = 0; args < 0x40000; ++args) // Every operation with every first parameter, and small second ones.
+            if (IsAllowedThermalCall(method, args, kListed) && !IsReadOnlyFirmwareCall(method, args))
+                allowed.insert({ method, args });
+    const std::set<std::pair<std::wstring, DWORD>> expected = { { L"GameShiftStatus", 0x02 }, { L"Thermal_Control", 0xa001 }, { L"Thermal_Control", 0xa101 },
+        { L"Thermal_Control", 0xa201 }, { L"Thermal_Control", 0xa301 }, { L"Thermal_Control", 0xa401 } };
+    Check(allowed == expected, "beyond the monitoring reads, only the five listed modes and the G-Mode status pass");
+    const int odd[] = { 0x00, 0xab, 0xff, 0x50 };
+    Check(!IsAllowedThermalCall(L"Thermal_Control", 0x0001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xab01, odd)
+        && !IsAllowedThermalCall(L"Thermal_Control", 0x5001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xa001, {}),
+        "Manual, G-Mode and unknown modes are refused even if the firmware lists them");
+    Check(!IsAllowedThermalCall(L"Thermal_Control", 0x323202, kListed) && !IsAllowedThermalCall(L"GameShiftStatus", 0x01, kListed), "fan speed and the G-Mode toggle are refused");
+}
+
+void TestSession() {
+    puts("\n[cooling session with fake firmware]");
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Check(!session.SetMode(0xa3) && session.State().status == Status::Off && g_firmware.calls.empty(), "off until started, and then commands are ignored");
+        auto state = Start(session);
+        Check(state.status == Status::Ready && state.modes == Codes(std::begin(kListed), std::end(kListed)) && state.mode == 0xa0 && state.gModeOn == false && Changes().empty(),
+            "starting reads the modes and changes nothing");
+        Check(!session.SetMode(0x00) && !session.SetMode(0xab) && !session.SetMode(0xa5) && Changes().empty(), "modes that are not offered are not accepted");
+        state = Set(session, 0xa0);
+        Check(Has(state.message, L"already") && Changes().empty(), "the active mode is not sent again");
+        state = Set(session, 0xa3);
+        Check(state.status == Status::Ready && state.mode == 0xa3 && Has(state.message, L"Quiet is active") && Changes() == Codes{ 0xa3 }, "a mode is sent once and read back");
+        Check(Has(session.Stop(false), L"Returned to Balanced") && g_firmware.mode == 0xa0 && Changes() == Codes({ 0xa3, 0xa0 }), "stopping returns to the earlier mode");
+        Check(!session.Active() && session.State().status == Status::Off, "and control is off");
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        Check(session.Stop(false).empty() && Changes().empty(), "stopping without a change sends nothing");
+        Start(session);
+        Set(session, 0xa4);
+        Check(session.Stop(true).empty() && g_firmware.mode == 0xa4 && Changes() == Codes{ 0xa4 }, "keep: the new mode stays");
+        Start(session);
+        Set(session, 0xa1);
+        g_firmware.mode = 0xab; // The user pressed the G-Mode key.
+        Check(Has(session.Stop(false), L"G-Mode was kept") && g_firmware.mode == 0xab, "a mode chosen with a key is not undone");
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        Set(session, 0xa2);
+    }
+    Check(g_firmware.mode == 0xa0, "destroying the session also returns to the earlier mode");
+
+    g_firmware.Reset();
+    g_firmware.mode = 0;
+    {
+        ThermalSession session;
+        Start(session);
+        Set(session, 0xa4);
+        Check(Has(session.Stop(false), L"Balanced") && Changes() == Codes({ 0xa4, 0xa0 }), "a computer that was in Manual mode goes to Balanced, not back to Manual");
+    }
+    for (const bool shift : { true, false }) {
+        g_firmware.Reset();
+        (shift ? g_firmware.gameShift : g_firmware.mode) = shift ? 1 : 0xab;
+        ThermalSession session;
+        auto state = Start(session);
+        Check(state.gModeOn == true, "G-Mode is shown as on");
+        state = Set(session, 0xa3);
+        Check(Has(state.message, L"its key") && Changes().empty(), "with G-Mode on, nothing is sent");
+        Check(session.Stop(false).empty() && Changes().empty(), "and stopping leaves G-Mode alone");
+    }
+
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        g_firmware.gameShift = 1; // The user presses the G-Mode key.
+        bool seen = false;
+        for (int i = 0; i < 60 && !seen; ++i, Sleep(50))
+            seen = session.State().gModeOn == true;
+        Check(seen && session.State().status == Status::Ready && Changes().empty(), "a G-Mode key press is noticed without sending anything");
+    }
+
+    puts("\n[cooling failures]");
+    g_firmware.Reset();
+    g_firmware.gameShift = -1;
+    {
+        ThermalSession session;
+        auto state = Start(session);
+        Check(state.status == Status::Ready && !state.gModeOn, "an unreadable G-Mode status is unknown, not on");
+        state = Set(session, 0xa3);
+        Check(state.mode == 0xa3, "and modes still work");
+    }
+    g_firmware.Reset();
+    g_firmware.ignoreModes = true;
+    {
+        ThermalSession session;
+        Start(session);
+        const auto state = Set(session, 0xa3);
+        Check(state.mode == 0xa0 && Has(state.message, L"did not switch to Quiet. It reports Balanced") && Changes() == Codes{ 0xa3 }, "an ignored command is reported and not repeated");
+        session.Stop(false);
+        Check(Changes() == Codes{ 0xa3 }, "nothing to undo after it");
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        g_firmware.failModeReadsAfter = 0;
+        auto state = Set(session, 0xa3);
+        Check(Has(state.message, L"Nothing was sent") && Changes().empty() && !state.mode, "if the mode cannot be read, nothing is sent");
+        g_firmware.failModeReadsAfter = 1; // Works before the command, fails after it.
+        state = Set(session, 0xa3);
+        Check(Has(state.message, L"could not be read") && Changes() == Codes{ 0xa3 }, "an unreadable result is reported");
+        Check(Has(session.Stop(false), L"Could not return") && Changes() == Codes{ 0xa3 }, "a failed return is reported");
+    }
+    g_firmware.Reset();
+    g_firmware.failModeReadsAfter = 0;
+    {
+        ThermalSession session;
+        Check(Start(session).status == Status::Failed && !session.SetMode(0xa3) && Changes().empty(), "without a readable mode, control does not start");
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        g_firmware.callResult = WBEM_E_FAILED;
+        Set(session, 0xa3);
+        Check(Changes().empty(), "a WMI failure sends no change");
+    }
+    for (const auto setup : { +[] { g_firmware.callResult = WBEM_E_ACCESS_DENIED; }, +[] { g_firmware.classExists = false; }, +[] { g_firmware.connects = false; } }) {
+        g_firmware.Reset();
+        setup();
+        ThermalSession session;
+        const auto state = Start(session);
+        Check(state.status == Status::Failed && !state.message.empty() && Changes().empty(), "no access or no interface: control does not start");
+    }
+    g_firmware.Reset();
+
+    puts("\n[simulated cooling]");
+    for (const auto& [scenario, start, mode] : { std::tuple{ ThermalSimulation::Normal, Status::Ready, 0xa4 }, { ThermalSimulation::GModeOn, Status::Ready, 0xa0 },
+             { ThermalSimulation::CommandsIgnored, Status::Ready, 0xa0 }, { ThermalSimulation::AccessDenied, Status::Failed, 0xa0 }, { ThermalSimulation::Unsupported, Status::Failed, 0xa0 } }) {
+        ThermalSession session;
+        session.Start([scenario] { return CreateSimulatedThermal(scenario); }, nullptr, 0);
+        const bool started = Wait(session).status == start;
+        Set(session, 0xa4);
+        Check(started && g_simulatedThermalMode == mode && g_firmware.calls.empty(), "simulated scenario behaves as expected");
+        session.Stop(false);
+        Check(g_simulatedThermalMode == 0xa0, "and is restored");
+    }
+}
+
+} // namespace
+
+void RunThermalTests(void (*check)(bool ok, const char* what)) {
+    Check = check;
+    TestFilter();
+    TestSession();
+}

@@ -1,0 +1,58 @@
+#pragma once
+#include <functional>
+#include <memory>
+
+#include "HardwareReader.h"
+#include "ThermalSession.h"
+
+// The color that stands for a thermal mode on the F1 key.
+struct ModeColor {
+    COLORREF color;
+    const wchar_t* name;
+};
+ModeColor ColorOfMode(int mode);
+
+// The Cooling page. Cooling control is off until the user turns it on here, and no mode changes until they press Apply.
+// G-Mode is shown but never switched: that stays with its key on the keyboard.
+class CoolingPage {
+public:
+    struct Actions {
+        std::function<std::unique_ptr<ThermalController>()> create; // Empty if this build cannot change the mode.
+        std::function<std::wstring()> blocked;                      // Why control cannot start now, or an empty string.
+        std::function<void()> controlChanged;                       // Cooling control went on or off.
+        std::function<void()> restartAsAdministrator;
+        std::function<void()> keyColorChanged; // The user turned the F1 color on or off.
+    };
+
+    CoolingPage(HINSTANCE instance, Actions actions) : instance_(instance), actions_(std::move(actions)) {}
+    CoolingPage(const CoolingPage&) = delete;
+    CoolingPage& operator=(const CoolingPage&) = delete;
+
+    bool Create(HWND parent);
+    HWND Window() const { return window_; }
+    void SetFont(HFONT font);
+    void Refresh() { InvalidateRect(window_, nullptr, TRUE); } // System colors changed.
+    void SetSnapshot(const HardwareSnapshot& snapshot);
+    bool ControlActive() const { return session_.Active(); }
+    bool ShowModeOnKey() const;
+    std::optional<int> DisplayedMode() const; // Includes G-Mode. Empty if unknown.
+    void Stop(DWORD timeoutMs = 5000); // Returns to the earlier mode, unless the user chose to keep the new one.
+
+private:
+    static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+    LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
+    bool CreateControls();
+    void Layout();
+    void Update();
+    void ToggleControl();
+    void Apply();
+    HWND Item(int id) const { return GetDlgItem(window_, id); }
+
+    HINSTANCE instance_;
+    Actions actions_;
+    ThermalSession session_;
+    HardwareSnapshot snapshot_;
+    std::vector<int> listed_;  // Modes in the list, in the same order.
+    std::wstring lastOutcome_; // What happened when control was last stopped.
+    HWND window_ = nullptr;
+};

@@ -20,6 +20,10 @@ constexpr UINT kStateMessage = WM_APP + 1;
 LightingPage::LightingPage(const GraphicsFactories& factories, HINSTANCE instance, Actions actions)
     : instance_(instance), actions_(std::move(actions)), map_(factories, LoadLightMap(instance)) {
     std::fill(std::begin(customColors_), std::end(customColors_), RGB(255, 255, 255));
+    for (const auto& zone : LoadLightMap(instance).zones)
+        if (zone.device == LightDevice::Keyboard && zone.name == L"F1")
+            for (const BYTE light : zone.lights)
+                f1_.push_back({ zone.device, light });
 }
 
 bool LightingPage::Create(HWND parent) {
@@ -245,6 +249,8 @@ void LightingPage::ToggleControl() {
             return;
         }
         Log::Info(L"Lighting control enabled by the user.");
+        f1Shown_.reset();
+        f1Before_.reset();
         session_.Start(actions_.create, window_, kStateMessage);
     }
     Update();
@@ -285,6 +291,30 @@ void LightingPage::Apply(bool brightness) {
         else
             command.effect = LightEffect{ effect, convert(color_), convert(secondColor_), static_cast<int>(SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_GETPOS, 0, 0)) };
     }
+    session_.Send(std::move(command));
+    Update();
+}
+
+void LightingPage::ShowOnF1(std::optional<LightColor> color) {
+    const auto state = session_.State();
+    if (f1_.empty() || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Keyboard)] || state.keyboardEffect)
+        return;
+    const auto known = state.colors.find(f1_.front());
+    const auto current = known != state.colors.end() ? std::optional<LightColor>(known->second) : std::nullopt;
+    if (current && current != f1Shown_)
+        f1Before_ = current;
+    if (color) {
+        f1Shown_ = color;
+    } else {
+        if (f1Shown_ && current == f1Shown_)
+            color = f1Before_; // Unknown if F1 had no color from this session; then it stays as it is.
+        f1Shown_.reset();
+    }
+    if (!color || current == color)
+        return;
+    LightingCommand command;
+    command.lights = f1_;
+    command.color = color;
     session_.Send(std::move(command));
     Update();
 }

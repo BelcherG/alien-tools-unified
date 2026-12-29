@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "Canvas.h"
+#include "CoolingPage.h"
 #include "LightingPage.h"
 #include "Monitor.h"
 
@@ -13,7 +14,7 @@ enum class Page : int { Dashboard, Lighting, Cooling, Profiles, Settings, Count 
 inline constexpr int kPageCount = static_cast<int>(Page::Count);
 
 // Main window: status banner, navigation, and one panel per page.
-// Monitoring reaches it only as snapshots, which cannot change anything. Lighting control belongs to LightingPage.
+// Monitoring reaches it only as snapshots, which cannot change anything. Lighting control belongs to LightingPage, cooling control to CoolingPage.
 class ShellWindow {
 public:
     static constexpr wchar_t kClassName[] = L"AlienToolsUnified.Shell";
@@ -34,6 +35,9 @@ private:
     bool CreateChildren();
     bool CreateSettingsControls();
     bool CreateLightingPage();
+    bool CreateCoolingPage();
+    void RestartAsAdministrator();
+    void ShowModeOnF1();
     void ShowControlStatus();
     void StartMonitoring();
     void ShowSnapshot();
@@ -58,6 +62,8 @@ private:
     std::array<HWND, kPageCount> navigation_{};
     std::array<std::unique_ptr<Canvas>, kPageCount> panels_;
     std::unique_ptr<LightingPage> lighting_;
+    std::unique_ptr<CoolingPage> cooling_;
+    bool modeSeen_ = false; // The thermal mode has been read at least once.
 
     // Settings form: standard Windows controls.
     HWND logGroup_ = nullptr;

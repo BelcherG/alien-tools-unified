@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <format>
+#include <initializer_list>
 
 #include "Log.h"
 #include "Report.h"
@@ -21,9 +22,13 @@
 #ifndef ALIENUNIFIED_LIVE_HARDWARE
 #define ALIENUNIFIED_LIVE_HARDWARE 0
 #endif
-// 0 leaves out the code that can send colors. It stays 0 until the live lighting test is approved.
+// 0 leaves out the code that can send to the lights.
 #ifndef ALIENUNIFIED_LIVE_LIGHTING
 #define ALIENUNIFIED_LIVE_LIGHTING 0
+#endif
+// 0 leaves out the code that can change the thermal mode. It stays 0 until the live cooling test is approved.
+#ifndef ALIENUNIFIED_LIVE_COOLING
+#define ALIENUNIFIED_LIVE_COOLING 0
 #endif
 
 namespace {
@@ -49,7 +54,7 @@ struct PageInfo {
 constexpr std::array<PageInfo, kPageCount> kPages{ {
     { L"&Dashboard", L"Dashboard", L"" },
     { L"&Lighting", L"Lighting", L"Select keys or chassis zones, choose a color, then apply it." },
-    { L"&Cooling", L"Cooling", L"Fan monitoring, fan curves and thermal profiles will appear here." },
+    { L"&Cooling", L"Cooling", L"Choose how the laptop balances noise and performance." },
     { L"&Profiles", L"Profiles", L"Saved profiles and application-based switching will appear here." },
     { L"&Settings", L"Settings", L"Application settings and diagnostics." },
 } };
@@ -61,19 +66,19 @@ bool HighContrast() {
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(info), &info, 0) && (info.dwFlags & HCF_HIGHCONTRASTON);
 }
 
-bool HasControls(Page page) { return page == Page::Settings || page == Page::Lighting; }
+bool HasControls(Page page) { return page == Page::Settings || page == Page::Lighting || page == Page::Cooling; }
 
-// Two programs sending colors at once would mix up each other's commands.
-std::wstring OtherLightingProgram() {
+// Two programs controlling the same hardware would undo or mix up each other's commands.
+std::wstring OtherProgram(std::initializer_list<const wchar_t*> names, const wchar_t* what) {
     const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (processes == INVALID_HANDLE_VALUE)
-        return L"Windows did not list the running programs, so it is unknown whether another lighting program is running. Try again.";
+        return L"Windows did not list the running programs, so it is unknown whether another program is controlling the hardware. Try again.";
     std::wstring found;
     PROCESSENTRY32W entry{ sizeof(entry) };
     for (BOOL more = Process32FirstW(processes, &entry); more && found.empty(); more = Process32NextW(processes, &entry))
-        for (const auto* name : { L"alienrgb-gui.exe", L"AWCC.exe" })
+        for (const auto* name : names)
             if (!_wcsicmp(entry.szExeFile, name))
-                found = std::format(L"{} is running and also controls the lighting. Close it, then try again.", name);
+                found = std::format(L"{} is running and also controls the {}. Close it, then try again.", name, what);
     CloseHandle(processes);
     return found;
 }
@@ -84,6 +89,16 @@ LightingSimulation LightingScenario(Simulation simulation) {
     case Simulation::AllFail: return LightingSimulation::DeviceFails;
     case Simulation::Unsupported: return LightingSimulation::NoDevices;
     default: return LightingSimulation::Normal; // Lighting needs no administrator rights.
+    }
+}
+
+ThermalSimulation ThermalScenario(Simulation simulation) {
+    switch (simulation) {
+    case Simulation::PartialFailure: return ThermalSimulation::GModeOn;
+    case Simulation::AllFail: return ThermalSimulation::CommandsIgnored;
+    case Simulation::AccessDenied: return ThermalSimulation::AccessDenied;
+    case Simulation::Unsupported: return ThermalSimulation::Unsupported;
+    default: return ThermalSimulation::Normal;
     }
 }
 
@@ -215,10 +230,13 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         break;
     }
     case WM_ENDSESSION:
-        if (wParam)
+        if (wParam) {
             Log::Info(L"Windows session is ending.");
+            cooling_->Stop(3000); // Windows allows about 5 seconds.
+        }
         return 0;
     case WM_DESTROY:
+        cooling_->Stop();
         lighting_->Stop();
         monitor_.Stop();
         PostQuitMessage(0);
@@ -247,14 +265,14 @@ bool ShellWindow::CreateChildren() {
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_NAV_FIRST + i)), instance_, nullptr);
 
         std::vector<TextLine> lines{ { kPages[i].name, 24.0f, true }, { kPages[i].description, 14.0f, false } };
-        if (static_cast<Page>(i) == Page::Cooling || static_cast<Page>(i) == Page::Profiles)
+        if (static_cast<Page>(i) == Page::Profiles)
             lines.push_back({ L"Not available yet.", 14.0f, false });
         panels_[i] = std::make_unique<Canvas>(graphics_, CanvasContent{ std::move(lines) }, PanelColors());
         if (!navigation_[i] || !panels_[i]->Create(window_))
             return false;
     }
 
-    if (!CreateLightingPage() || !CreateSettingsControls())
+    if (!CreateLightingPage() || !CreateCoolingPage() || !CreateSettingsControls())
         return false;
     ApplyFont();
     ShowControlStatus();
@@ -270,23 +288,77 @@ bool ShellWindow::CreateLightingPage() {
     } else {
 #if ALIENUNIFIED_LIVE_LIGHTING
         actions.create = [] { return CreateLiveLighting(); };
-        actions.blocked = OtherLightingProgram;
+        actions.blocked = [] { return OtherProgram({ L"alienrgb-gui.exe", L"AWCC.exe" }, L"lighting"); };
 #endif
     }
     lighting_ = std::make_unique<LightingPage>(graphics_, instance_, std::move(actions));
     return lighting_->Create(window_);
 }
 
+bool ShellWindow::CreateCoolingPage() {
+    CoolingPage::Actions actions;
+    actions.blocked = [] { return std::wstring(); };
+    actions.controlChanged = [this] { ShowControlStatus(); };
+    actions.restartAsAdministrator = [this] { RestartAsAdministrator(); };
+    actions.keyColorChanged = [this] { ShowModeOnF1(); };
+    if (simulation_) {
+        actions.create = [scenario = ThermalScenario(*simulation_)] { return CreateSimulatedThermal(scenario); };
+    } else {
+#if ALIENUNIFIED_LIVE_COOLING
+        actions.create = [] { return CreateLiveThermal(); };
+        actions.blocked = [] { return OtherProgram({ L"alienrgb-gui.exe", L"alienfan-gui.exe", L"AWCC.exe" }, L"cooling"); };
+#endif
+    }
+    cooling_ = std::make_unique<CoolingPage>(instance_, std::move(actions));
+    return cooling_->Create(window_);
+}
+
+// Only after the user asked for it on the Cooling page.
+void ShellWindow::ShowModeOnF1() {
+    const auto mode = cooling_->DisplayedMode();
+    modeSeen_ |= mode.has_value();
+    std::optional<LightColor> color;
+    if (cooling_->ShowModeOnKey() && modeSeen_) { // White if the mode can no longer be read.
+        const COLORREF c = ColorOfMode(mode.value_or(-1)).color;
+        color = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
+    }
+    lighting_->ShowOnF1(color);
+}
+
+void ShellWindow::RestartAsAdministrator() {
+    if (simulation_) {
+        MessageBoxW(window_, L"With simulated data, the application is not restarted.", L"AlienTools Unified", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+    const std::wstring arguments = std::format(L"--wait-for={}", GetCurrentProcessId()); // Only one copy may run.
+    SHELLEXECUTEINFOW info{ sizeof(info) };
+    info.hwnd = window_;
+    info.lpVerb = L"runas"; // Windows asks the user.
+    info.lpFile = path.c_str();
+    info.lpParameters = arguments.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    if (ShellExecuteExW(&info)) {
+        Log::Info(L"Restarting as administrator.");
+        PostMessageW(window_, WM_CLOSE, 0, 0);
+    } else {
+        Log::Warning(std::format(L"Not restarted as administrator ({}).", GetLastError()));
+    }
+}
+
 // The banner and title always say what the application controls.
 void ShellWindow::ShowControlStatus() {
-    const bool lighting = lighting_->ControlActive();
+    const bool lighting = lighting_->ControlActive(), cooling = cooling_->ControlActive();
     banner_->SetContent({ {
-        { lighting ? L"LIGHTING CONTROL ON" : L"MONITOR ONLY", 22.0f, true },
+        { lighting && cooling ? L"LIGHTING AND COOLING CONTROL ON" : lighting ? L"LIGHTING CONTROL ON" : cooling ? L"COOLING CONTROL ON" : L"MONITOR ONLY", 22.0f, true },
         { simulation_ ? L"SIMULATED DATA. These values do not come from this computer."
+            : cooling ? L"The thermal mode changes only when you press Apply. The laptop still runs its own fans."
             : lighting ? L"Lighting changes only when you press Apply. Fans and power settings are not controlled."
                        : L"This application is not controlling your fans, power settings or lighting." },
     } });
-    SetWindowTextW(window_, std::format(L"AlienTools Unified - {}{}", lighting ? L"Lighting Control On" : L"Monitor Only",
+    SetWindowTextW(window_, std::format(L"AlienTools Unified - {}{}", lighting && cooling ? L"Lighting and Cooling Control On"
+        : lighting ? L"Lighting Control On" : cooling ? L"Cooling Control On" : L"Monitor Only",
         simulation_ ? L" (simulated data)" : L"").c_str());
 }
 
@@ -327,6 +399,7 @@ void ShellWindow::ApplyFont() {
     for (const HWND control : SettingsControls())
         SetWindowFont(control, font, TRUE);
     lighting_->SetFont(font);
+    cooling_->SetFont(font);
     if (font_)
         DeleteObject(font_);
     font_ = font;
@@ -337,6 +410,7 @@ void ShellWindow::ApplyColors() {
     for (const auto& panel : panels_)
         panel->SetColors(PanelColors());
     lighting_->Refresh();
+    cooling_->Refresh();
     InvalidateRect(window_, nullptr, TRUE);
 }
 
@@ -360,6 +434,7 @@ void ShellWindow::Layout() {
     for (int i = 0; i < kPageCount; ++i)
         place(panels_[i]->Window(), nav, banner, client.right - nav,
             HasControls(static_cast<Page>(i)) ? Scale(kHeadingHeight) : panelHeight);
+    place(cooling_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
     place(lighting_->Window(), nav, banner + Scale(kHeadingHeight), client.right - nav, panelHeight - Scale(kHeadingHeight) - gap);
 
     const int left = nav + Scale(20), top = banner + Scale(kHeadingHeight), width = client.right - left - Scale(20);
@@ -382,6 +457,7 @@ void ShellWindow::SelectPage(Page page) {
     for (const HWND control : SettingsControls())
         ShowWindow(control, page == Page::Settings ? SW_SHOWNA : SW_HIDE);
     ShowWindow(lighting_->Window(), page == Page::Lighting ? SW_SHOWNA : SW_HIDE);
+    ShowWindow(cooling_->Window(), page == Page::Cooling ? SW_SHOWNA : SW_HIDE);
     if (page == Page::Settings)
         ShowReport(monitor_.Latest());
     Log::Info(std::format(L"Page: {}.", kPages[selected].name));
@@ -405,6 +481,8 @@ void ShellWindow::StartMonitoring() {
 void ShellWindow::ShowSnapshot() {
     const HardwareSnapshot snapshot = monitor_.Latest();
     panels_[static_cast<int>(Page::Dashboard)]->SetContent(DashboardContent(snapshot));
+    cooling_->SetSnapshot(snapshot);
+    ShowModeOnF1();
     if (page_ == Page::Settings) // Turning redraw back on would also make a hidden control visible.
         ShowReport(snapshot);
 }
@@ -415,7 +493,7 @@ void ShellWindow::ShowReport(const HardwareSnapshot& snapshot) {
     SendMessageW(report_, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
     const auto line = Edit_GetFirstVisibleLine(report_);
     SetWindowRedraw(report_, FALSE);
-    SetWindowTextW(report_, BuildReport(snapshot, lighting_->ControlActive()).c_str());
+    SetWindowTextW(report_, BuildReport(snapshot, lighting_->ControlActive(), cooling_->ControlActive()).c_str());
     Edit_SetSel(report_, start, end);
     Edit_Scroll(report_, line - Edit_GetFirstVisibleLine(report_), 0);
     SetWindowRedraw(report_, TRUE);
@@ -423,7 +501,7 @@ void ShellWindow::ShowReport(const HardwareSnapshot& snapshot) {
 }
 
 void ShellWindow::ExportReport() {
-    const std::wstring report = BuildReport(monitor_.Latest(), lighting_->ControlActive()); // As it was when the button was pressed.
+    const std::wstring report = BuildReport(monitor_.Latest(), lighting_->ControlActive(), cooling_->ControlActive()); // As it was when the button was pressed.
     SYSTEMTIME now{};
     GetLocalTime(&now);
     const auto name = std::format(L"alien-unified-diagnostics-{:04}{:02}{:02}-{:02}{:02}{:02}.txt",

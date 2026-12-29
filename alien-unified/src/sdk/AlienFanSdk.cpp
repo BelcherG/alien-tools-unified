@@ -1,5 +1,5 @@
 // Compiles the upstream AlienFan SDK by reference, with its own settings (ANSI, upstream warning level).
-// All its firmware calls go through ReadOnlyWmi; see LiveReader.cpp.
+// All its firmware calls go through FirmwareFilter; see LiveReader.cpp.
 
 #undef UNICODE
 #undef _UNICODE
