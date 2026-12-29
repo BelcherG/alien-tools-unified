@@ -101,6 +101,8 @@ Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
 - The active power plan, processor power settings (including CPU boost), AlienTools registry keys and compatibility settings were unchanged after every stage.
 - The user confirmed that the lighting did not change and the system was stable.
 - The firmware lists four fans (0x32, 0x33, 0x35, 0x37) and each of its two sensors twice. Fans 0x35 and 0x37 read 0 RPM throughout.
+- Maximum fan speeds, read once on 2026-12-29 with `-p:LiveFanMax=1`: 0x32 3800, 0x33 4030, 0x35 4915 and 0x37 4536 RPM. These are the firmware's own figures; no published figures for this model were found to compare them with. Speeds under sustained load have not been recorded.
+- According to the user, the laptop has five fans, one of them for the memory. The firmware lists four, so the fifth cannot be monitored through this interface.
 
 **Not tested:** heavy load, sleep and wake (skipped by the user), a run of 30 minutes or more, and comparison with another monitor. The sensor list and fan names were corrected after this test; that change has been tested with fake firmware only.
 
