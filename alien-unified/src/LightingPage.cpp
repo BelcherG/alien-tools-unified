@@ -57,6 +57,7 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     case kStateMessage:
         Update();
         Remember();
+        SendPending();
         UpdatePowerButton();
         return 0;
     case WM_CTLCOLORSTATIC:
@@ -263,7 +264,18 @@ void LightingPage::ToggleControl() {
 void LightingPage::StartControl() {
     notStarted_.clear();
     powerButtonSent_.reset();
-    session_.Start(actions_.create, window_, kStateMessage, RestoreCommands(settings_));
+    pending_.clear();
+    hidden_.clear();
+    auto first = RestoreCommands(settings_);
+    if (onBattery_) {
+        LightingSettings others = settings_;
+        others.zoneEffects.clear();
+        std::erase_if(others.colors, [](const auto& entry) { return entry.first.first == LightDevice::Chassis; });
+        first = RestoreCommands(others);
+        first.push_back(RearOffCommand());
+        hidden_.insert(std::begin(kRearLights), std::end(kRearLights));
+    }
+    session_.Start(actions_.create, window_, kStateMessage, std::move(first));
 }
 
 void LightingPage::Enable() {
@@ -302,7 +314,7 @@ void LightingPage::Remember() {
     if (state.status != LightingState::Status::Ready || !state.applied)
         return;
     LightingSettings next = settings_;
-    UpdateLighting(next, state);
+    UpdateLighting(next, state, &hidden_);
     if (next == settings_)
         return;
     settings_ = std::move(next);
@@ -355,6 +367,32 @@ void LightingPage::Apply(bool brightness) {
 void LightingPage::ShowOnPowerButton(std::optional<LightColor> color) {
     powerButtonWanted_ = color;
     UpdatePowerButton();
+}
+
+void LightingPage::SetOnBattery(bool onBattery) {
+    if (onBattery_ == onBattery)
+        return;
+    onBattery_ = onBattery;
+    if (!session_.Active())
+        return;
+    if (onBattery)
+        pending_ = { RearOffCommand() };
+    else if (!hidden_.empty())
+        pending_ = RearCommands(settings_);
+    else
+        pending_.clear(); // Never turned off, or lit again by the user.
+    SendPending();
+}
+
+void LightingPage::SendPending() {
+    const auto state = session_.State();
+    if (pending_.empty() || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Chassis)])
+        return;
+    if (onBattery_)
+        hidden_.insert(std::begin(kRearLights), std::end(kRearLights));
+    session_.Send(std::move(pending_.front()));
+    pending_.erase(pending_.begin()); // Also if it fails: it is not repeated.
+    Update();
 }
 
 void LightingPage::UpdatePowerButton() {

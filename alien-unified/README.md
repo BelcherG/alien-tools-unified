@@ -6,7 +6,7 @@ A single Windows application for Alienware lighting and cooling, built on the Al
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page.
 
-The Cooling page shows the thermal mode and readings. Press **Enable cooling control** to change the mode. The application remembers that control was on and turns it on again at the next start, if it runs as administrator. It does not change the mode at startup. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
+The Cooling page shows the thermal mode and readings. Press **Enable cooling control** to change the mode. The application remembers that control was on and turns it on again at the next start, if it runs as administrator. It does not change the mode at startup, except to Cool on battery. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
 
 | Mode | Power button |
 |---|---|
@@ -22,6 +22,8 @@ While the Cooling page is open, it also shows the power use of the processor and
 
 Quiet and Balanced Performance are left out at the user's request. If another program sets one of them, the application still shows its name, with blue or yellow on the power button.
 
+On battery, the application changes to Cool and turns the rear lights off (both stadium zones and the alienhead on the back). When the laptop is plugged in again, the earlier mode and lighting return. A mode or color chosen on battery is kept. The thermal mode follows only while cooling control is on, and the rear lights only while lighting control is on.
+
 G-Mode is left out: on this laptop it has a [lower power limit than Performance](https://patchew.org/linux/20250611-m16-rev-v1-1-72d13bad03c9@gmail.com).
 
 To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
@@ -32,8 +34,8 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 - Every other hardware change needs an explicit user action. Getters and setters stay in separate components.
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
 - The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
-- Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, or to show the thermal mode if they turned that on. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
-- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
+- Lighting changes only while the user has enabled lighting control, when they press an Apply button, when the last lighting is applied at startup, to show the thermal mode if they turned that on, or for the rear lights when the power source changes. Nothing is saved in the devices. See the [lighting safety audit](docs/lighting-safety-audit.md).
+- The thermal mode changes only while the user has enabled cooling control, and only when they press Apply or Fn+F1, or when the power source changes. Stopping or closing returns to the earlier mode unless the user chose to keep the new one. See the [cooling safety audit](docs/cooling-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |

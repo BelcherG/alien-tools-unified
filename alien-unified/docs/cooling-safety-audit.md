@@ -40,9 +40,11 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 | Event | Behavior |
 |---|---|
 | Application starts, or a page opens | No command that changes cooling |
-| Application starts, and cooling control was on when it closed | Control turns on again, only with administrator rights. Reads only; the mode is not changed |
+| Application starts, and cooling control was on when it closed | Control turns on again, only with administrator rights. Reads only; the mode is not changed, except to Cool on battery |
 | Cooling control enabled | Reads only, then every 2 seconds, so that changes by other programs are noticed |
 | Control stopped, application closed, Windows sign-out or shutdown | Returns to the mode from before, unless "Keep this mode after closing" is on. At shutdown, this is limited to 3 seconds |
+| Laptop unplugged, or control starts on battery | Changes to Cool, once |
+| Plugged in again | Returns to the mode from before unplugging, unless another one was chosen on battery |
 | The mode was changed by another program in the meantime | That mode is kept |
 | The laptop was in Manual or another mode that is not offered before | Goes to Balanced |
 | Crash | The mode stays; see above |

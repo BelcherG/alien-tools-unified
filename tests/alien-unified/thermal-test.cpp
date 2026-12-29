@@ -170,6 +170,45 @@ void TestSession() {
         session.Stop(true);
     }
 
+    puts("\n[battery]");
+    for (const int start : { 0xa0, 0xa4, 0x00 }) {
+        g_firmware.Reset();
+        g_firmware.mode = start;
+        ThermalSession session;
+        session.FollowPower(true);
+        Check(g_firmware.calls.empty(), "without cooling control, unplugging does nothing");
+        Start(session);
+        session.FollowPower(false);
+        Check(Wait(session).mode == start && Changes().empty(), "plugged in from the start: nothing is sent");
+        session.FollowPower(true);
+        Check(Wait(session).mode == 0xa2, "unplugged: Cool");
+        session.FollowPower(true);
+        session.FollowPower(false);
+        const int back = start ? start : 0xa0;
+        Check(Wait(session).mode == back && Changes() == Codes({ 0xa2, back }), "plugged in: the earlier mode again, each sent once");
+        session.Stop(true);
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        session.FollowPower(true);
+        Wait(session);
+        session.TogglePerformance();
+        Wait(session);
+        session.FollowPower(false);
+        Check(Wait(session).mode == 0xa4 && Changes() == Codes({ 0xa2, 0xa4 }), "a mode chosen on battery is kept");
+        session.TogglePerformance();
+        Check(Wait(session).mode == 0xa0, "and the key then returns to the mode from before unplugging");
+        Set(session, 0xa2);
+        session.FollowPower(true);
+        session.FollowPower(false);
+        Check(Wait(session).mode == 0xa2 && Changes() == Codes({ 0xa2, 0xa4, 0xa0, 0xa2 }), "Cool stays Cool if it was chosen before unplugging");
+        session.FollowPower(true);
+        session.Stop(false);
+        Check(g_firmware.mode == 0xa0, "stopping on battery returns to the mode from before control");
+    }
+
     puts("\n[cooling failures]");
     g_firmware.Reset();
     g_firmware.ignoreModes = true;

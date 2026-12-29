@@ -43,6 +43,9 @@ constexpr int kGap = 8;
 constexpr int kHeadingHeight = 76; // On pages with controls below the heading.
 constexpr UINT kSnapshotMessage = WM_APP + 1;
 constexpr int kPerformanceKeyId = 1;
+constexpr UINT kSimulatePowerMessage = WM_APP + 2; // Only with simulated data. wParam: on battery.
+constexpr UINT_PTR kPowerTimerId = 1;
+constexpr UINT kPowerDelayMs = 1000; // A loose plug can send several changes at once.
 
 // Amber, so the status stands out from the rest of the window.
 constexpr Canvas::Colors kBannerColors{ RGB(255, 193, 7), RGB(0, 0, 0) };
@@ -180,6 +183,22 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (wParam == kPerformanceKeyId)
             cooling_->TogglePerformance();
         return 0;
+    case WM_POWERBROADCAST:
+        if (wParam == PBT_APMPOWERSTATUSCHANGE || wParam == PBT_APMRESUMEAUTOMATIC)
+            SetTimer(window_, kPowerTimerId, kPowerDelayMs, nullptr);
+        return TRUE;
+    case WM_TIMER:
+        if (wParam == kPowerTimerId) {
+            KillTimer(window_, kPowerTimerId);
+            UpdatePowerSource();
+        }
+        return 0;
+    case kSimulatePowerMessage:
+        if (simulation_) {
+            simulatedBattery_ = wParam != 0;
+            UpdatePowerSource();
+        }
+        return 0;
     case kSnapshotMessage:
         ShowSnapshot();
         return 0;
@@ -280,6 +299,7 @@ bool ShellWindow::CreateChildren() {
     ApplyFont();
     ShowControlStatus();
     cooling_->SetShowModeOnLights(lighting_->ModeLights());
+    UpdatePowerSource(); // Before control starts, so that the rear lights do not flash on battery.
     if (restoreLighting_)
         lighting_->Resume();
     if (restoreLighting_ && lighting_->SavedCooling())
@@ -339,6 +359,22 @@ bool ShellWindow::CreateCoolingPage() {
     return cooling_->Create(window_);
 }
 
+void ShellWindow::UpdatePowerSource() {
+    bool onBattery = simulatedBattery_;
+    if (!simulation_) {
+        SYSTEM_POWER_STATUS status{};
+        if (!GetSystemPowerStatus(&status) || status.ACLineStatus > 1)
+            return; // Unknown: leave everything as it is.
+        onBattery = status.ACLineStatus == 0;
+    }
+    if (onBattery == onBattery_)
+        return;
+    onBattery_ = onBattery;
+    Log::Info(onBattery ? L"Power: on battery." : L"Power: plugged in.");
+    lighting_->SetOnBattery(onBattery);
+    cooling_->SetOnBattery(onBattery);
+}
+
 // Fn+F1 on this keyboard sends F17 and does nothing by itself. It is taken only while cooling control is on.
 void ShellWindow::UpdatePerformanceKey() {
     const bool wanted = cooling_->ControlActive();
@@ -393,8 +429,8 @@ void ShellWindow::ShowControlStatus() {
     banner_->SetContent({ {
         { lighting && cooling ? L"LIGHTING AND COOLING CONTROL ON" : lighting ? L"LIGHTING CONTROL ON" : cooling ? L"COOLING CONTROL ON" : L"MONITOR ONLY", 22.0f, true },
         { simulation_ ? L"SIMULATED DATA. These values do not come from this computer."
-            : cooling ? L"The thermal mode changes only when you press Apply. The laptop still runs its own fans."
-            : lighting ? L"Lighting changes only when you press Apply. Fans and power settings are not controlled."
+            : cooling ? L"The thermal mode changes when you press Apply or Fn+F1, and to Cool on battery. The laptop runs its own fans."
+            : lighting ? L"Lighting changes when you press Apply. The rear lights are off on battery. Fans are not controlled."
                        : L"This application is not controlling your fans, power settings or lighting." },
     } });
     SetWindowTextW(window_, std::format(L"AlienTools Unified - {}{}", lighting && cooling ? L"Lighting and Cooling Control On"

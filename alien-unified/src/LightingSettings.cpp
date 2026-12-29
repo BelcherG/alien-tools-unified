@@ -94,7 +94,8 @@ LightingSettings ParseLighting(std::string_view text, const LightMap& map) {
     return settings;
 }
 
-void UpdateLighting(LightingSettings& settings, const LightingState& state) {
+void UpdateLighting(LightingSettings& settings, const LightingState& state, std::set<BYTE>* hidden) {
+    const LightingSettings before = settings;
     for (const auto device : { LightDevice::Keyboard, LightDevice::Chassis }) {
         if (!state.available[static_cast<int>(device)])
             continue;
@@ -109,6 +110,39 @@ void UpdateLighting(LightingSettings& settings, const LightingState& state) {
     }
     if (state.brightness)
         settings.brightness = state.brightness;
+    if (!hidden || !state.available[static_cast<int>(LightDevice::Chassis)])
+        return;
+    for (auto it = hidden->begin(); it != hidden->end();) {
+        const LightKey light{ LightDevice::Chassis, *it };
+        const auto now = state.colors.find(light);
+        if (now == state.colors.end() || now->second != LightColor{}) {
+            it = hidden->erase(it);
+            continue;
+        }
+        settings.colors.erase(light);
+        if (const auto color = before.colors.find(light); color != before.colors.end())
+            settings.colors.insert(*color);
+        if (const auto effect = before.zoneEffects.find(*it); effect != before.zoneEffects.end())
+            settings.zoneEffects.insert(*effect);
+        ++it;
+    }
+}
+
+std::vector<LightingCommand> RearCommands(const LightingSettings& settings) {
+    LightingSettings rear;
+    rear.zoneEffects = settings.zoneEffects;
+    for (const auto& entry : settings.colors)
+        if (entry.first.first == LightDevice::Chassis)
+            rear.colors.insert(entry);
+    return RestoreCommands(rear);
+}
+
+LightingCommand RearOffCommand() {
+    LightingCommand command;
+    for (const BYTE light : kRearLights)
+        command.lights.push_back({ LightDevice::Chassis, light });
+    command.color = LightColor{};
+    return command;
 }
 
 std::vector<LightingCommand> RestoreCommands(const LightingSettings& settings) {

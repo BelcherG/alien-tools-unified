@@ -63,6 +63,7 @@ LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     case kStateMessage:
         if (const auto mode = session_.State().mode)
             snapshot_.thermalMode = mode; // Newer than the last poll.
+        session_.FollowPower(onBattery_);
         Update();
         actions_.modeLightsChanged();
         return 0;
@@ -183,6 +184,12 @@ void CoolingPage::TogglePerformance() {
     Update();
 }
 
+void CoolingPage::SetOnBattery(bool onBattery) {
+    onBattery_ = onBattery;
+    session_.FollowPower(onBattery);
+    Update();
+}
+
 void CoolingPage::SetKeyAvailable(bool available) {
     keyAvailable_ = available;
     Update();
@@ -224,7 +231,7 @@ void CoolingPage::Update() {
         temperatures += (temperatures.empty() ? L"" : L", ") + t.name + L" " + value(t.celsius, L" \u00B0C");
     for (const auto& f : snapshot_.fans)
         fans += (fans.empty() ? L"" : L", ") + f.name + L": " + FanSpeedText(f);
-    setText(IDC_COOLING_READINGS, L"Current mode: " + (mode ? ThermalModeName(*mode) : std::wstring(L"unknown"))
+    setText(IDC_COOLING_READINGS, L"Current mode: " + (mode ? ThermalModeName(*mode) : std::wstring(L"unknown")) + (onBattery_ ? L" (on battery)" : L"")
         + (!session_.Active() ? L".  Fn+F1 works while cooling control is on.\n" : keyAvailable_ ? L".  Fn+F1 turns Performance on and off.\n"
             : L".  Fn+F1 is used by another program.\n")
         + L"Temperatures: " + (temperatures.empty() ? L"not available" : temperatures) + L"\nFans: " + (fans.empty() ? L"not available" : fans)

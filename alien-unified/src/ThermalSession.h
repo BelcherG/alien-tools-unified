@@ -34,6 +34,9 @@ public:
     bool SetMode(int mode);
     // For the performance key: turns the strongest mode on, or returns to the mode from before.
     bool TogglePerformance();
+    // On battery: changes to Cool. On mains power again: returns to the mode from before, unless another one was chosen
+    // in the meantime. Call it again after every change of state, because it waits until the state is Ready.
+    void FollowPower(bool onBattery);
     ThermalState State() const;
 
 private:
@@ -43,4 +46,6 @@ private:
     std::shared_ptr<Shared> shared_;
     HANDLE thread_ = nullptr;
     std::optional<int> beforePerformance_;
+    bool onBattery_ = false; // As last handled.
+    std::optional<int> beforeBattery_;
 };

@@ -41,11 +41,15 @@ public:
     // control is on. The keyboard is not used for this: coloring one key freezes a running keyboard effect.
     void ShowOnPowerButton(std::optional<LightColor> color);
 
+    // On battery the rear lights are off, while lighting control is on. On mains power they show the last lighting again.
+    void SetOnBattery(bool onBattery);
+
 private:
     void StartControl();
     void Remember();
     void Save();
     void UpdatePowerButton();
+    void SendPending();
 
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT Handle(UINT message, WPARAM wParam, LPARAM lParam);
@@ -66,6 +70,9 @@ private:
     LightingSettings settings_;
     std::wstring notStarted_; // Why control could not start by itself.
     std::optional<LightColor> powerButtonWanted_, powerButtonSent_;
+    bool onBattery_ = false;
+    std::vector<LightingCommand> pending_; // For the rear lights. Sent one at a time.
+    std::set<BYTE> hidden_;                // Rear lights that this application turned off.
     COLORREF color_ = RGB(0, 120, 255), secondColor_ = RGB(255, 0, 128);
     COLORREF customColors_[16]{};
     HWND window_ = nullptr;

@@ -381,6 +381,31 @@ void TestSettings(const LightMap& map) {
         Check(state.applied && state.keyboardEffect == effect.keyboardEffect && state.zoneEffects == effect.zoneEffects && OnlyAllowed(), "effects are applied too");
     }
     Reset();
+    {
+        LightingSession session;
+        session.Start([] { return CreateLiveLighting(); }, nullptr, 0, RestoreCommands(saved));
+        WaitFor(session, Status::Ready);
+        std::set<BYTE> hidden(std::begin(kRearLights), std::end(kRearLights));
+        session.Send(RearOffCommand());
+        auto state = WaitFor(session, Status::Ready);
+        LightingSettings after = saved;
+        UpdateLighting(after, state, &hidden);
+        Check(state.applied && state.zoneEffects.empty() && state.colors[zone(0)] == LightColor{} && state.colors[zone(2)] == LightColor{} && state.colors[key(1)] == LightColor{ 1, 171, 254 } && OnlyAllowed(),
+            "on battery only the rear lights go off");
+        Check(after == saved && hidden.size() == 3, "and what they showed before is still saved");
+        for (auto& command : RearCommands(after)) {
+            session.Send(command);
+            state = WaitFor(session, Status::Ready);
+            UpdateLighting(after, state, &hidden);
+            Check(after == saved, "while they come back, nothing is lost");
+        }
+        Check(state.applied && hidden.empty() && state.zoneEffects == saved.zoneEffects && state.colors[zone(2)] == saved.colors[zone(2)] && OnlyAllowed(), "plugged in, the rear lights return");
+        session.Send(RearOffCommand());
+        state = WaitFor(session, Status::Ready);
+        UpdateLighting(after, state);
+        Check(after.zoneEffects.empty() && after.colors[zone(0)] == LightColor{}, "black chosen by the user is remembered");
+    }
+    Reset();
     g_hidWrites.failAfter = 3;
     {
         LightingSession session;

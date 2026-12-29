@@ -138,6 +138,8 @@ private:
 bool ThermalSession::Start(std::function<std::unique_ptr<ThermalController>()> create, HWND window, UINT message) {
     Stop(false);
     beforePerformance_.reset();
+    beforeBattery_.reset();
+    onBattery_ = false;
     shared_ = std::make_shared<Shared>();
     shared_->create = std::move(create);
     shared_->window = window;
@@ -210,6 +212,32 @@ bool ThermalSession::TogglePerformance() {
         return false;
     beforePerformance_ = find([&](int mode) { return mode == *state.mode; }); // Empty if it was Manual: then Balanced.
     return true;
+}
+
+void ThermalSession::FollowPower(bool onBattery) {
+    const auto state = State();
+    if (onBattery == onBattery_ || state.status != Status::Ready || !state.mode)
+        return;
+    onBattery_ = onBattery;
+    if (onBattery) {
+        beforeBattery_.reset();
+        if (state.mode == kCoolMode || std::find(state.modes.begin(), state.modes.end(), kCoolMode) == state.modes.end())
+            return;
+        // A mode that is not offered, such as Manual, cannot be set again: Balanced instead.
+        const bool offered = std::find(state.modes.begin(), state.modes.end(), *state.mode) != state.modes.end();
+        const auto balanced = std::find_if(state.modes.begin(), state.modes.end(), IsBalancedMode);
+        beforeBattery_ = offered ? state.mode : balanced != state.modes.end() ? std::optional<int>(*balanced) : std::nullopt;
+        Log::Info(L"Cooling: on battery, changing to Cool.");
+        SetMode(kCoolMode);
+    } else if (beforeBattery_) {
+        if (state.mode == kCoolMode) {
+            Log::Info(L"Cooling: plugged in, returning to the mode from before.");
+            SetMode(*beforeBattery_);
+        } else if (beforePerformance_ == kCoolMode) {
+            beforePerformance_ = beforeBattery_; // Turned on with the key on battery: it should not lead back to Cool.
+        }
+        beforeBattery_.reset();
+    }
 }
 
 ThermalState ThermalSession::State() const {

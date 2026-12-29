@@ -41,6 +41,7 @@ public:
     bool ControlActive() const { return session_.Active(); }
     void Resume(); // Turns control on if it was on when the application closed. Changes no mode.
     void TogglePerformance(); // Fn+F1.
+    void SetOnBattery(bool onBattery); // While control is on: Cool on battery, then the earlier mode again.
     void SetKeyAvailable(bool available); // Whether Fn+F1 reaches this application.
     bool ShowModeOnLights() const;
     void SetShowModeOnLights(bool on); // Restores the saved choice. Ignored if this build has no cooling control.
@@ -66,6 +67,7 @@ private:
     PowerRecord power_;
     std::vector<int> listed_;  // Modes in the list, in the same order.
     bool keyAvailable_ = false;
+    bool onBattery_ = false;
     std::wstring lastOutcome_; // What happened when control was last stopped.
     HWND window_ = nullptr;
 };
