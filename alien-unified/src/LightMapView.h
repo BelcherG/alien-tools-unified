@@ -17,7 +17,8 @@ public:
     bool Create(HWND parent, int id, std::function<void()> selectionChanged);
     HWND Window() const { return window_; }
 
-    void SetColors(std::map<LightKey, LightColor> colors); // Colors known to be applied.
+    void SetState(const LightingState& state); // Colors and effects known to be applied.
+    bool Selected(LightDevice device) const;
     void SelectAll(LightDevice device);                    // Adds to the selection.
     void ClearSelection();
     std::vector<LightKey> SelectedLights() const;
@@ -40,6 +41,7 @@ private:
     bool unplacedSelected_ = false; // Keys without a position, through "All keyboard".
     size_t focus_ = 0;
     std::map<LightKey, LightColor> colors_;
+    std::map<BYTE, LightEffectType> zoneEffects_;
     std::function<void()> selectionChanged_;
     HWND window_ = nullptr;
     Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> target_;

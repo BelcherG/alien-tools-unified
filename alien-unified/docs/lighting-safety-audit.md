@@ -28,10 +28,13 @@ Chassis light 4, the power button, is left out. The upstream file names lights 0
 | Chassis | `03 21 00 04/01/03 FF FF` | Clear, start and play on slot 0xFFFF. OpenRGB calls it "Non-saved animation slot" |
 | Chassis | `03 27` | One color for a list of lights. OpenRGB notes that it causes a color flash |
 | Chassis | `03 26` | Dimming, 0 to 100% |
+| Chassis | `03 23` | Zone for the effect steps that follow |
+| Chassis | `03 24` | Up to 3 effect steps: pulse or morph, 500 to 5000 ms, tempo 250 (OpenRGB's default) |
 | Keyboard | `CC 94`, `CC 93` | Start of a change, status query |
 | Keyboard | `CC 8C 02`, `CC 8C 13` | Key colors, end of colors |
 | Keyboard | `CC 8B 01 FF` | Show the change |
 | Keyboard | `CC 83 38 9C` | Brightness |
+| Keyboard | `CC 80` | Built-in effect 2, 3, 4, 8, 9, 10, 11 or 14, speed value 1 to 10; or effect off |
 
 The filter checks the whole report: length, light IDs, counts, value ranges, and that unused bytes are zero.
 
@@ -42,7 +45,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | Chassis `03 21` with actions 2, 5, 6, 7, or any slot other than 0xFFFF | Saves an animation in the controller, or selects a saved one as default or startup |
 | Chassis `03 22` | Power button and power states |
 | Chassis `03 FF` | Erases the controller's flash memory, according to OpenRGB |
-| Chassis `03 23`, `03 24`; keyboard `CC 80` | Effects. Not needed yet |
+| Effects with other values than those above | Unknown |
 | Anything else | Unknown |
 
 ## SDK hazards
@@ -53,14 +56,23 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | Status functions pass an uninitialized buffer, whose first byte must be the report ID | The buffer is prepared before the call |
 | `AlienFXInitialize` opens every HID device until one matches | Only the two USB IDs above can be opened |
 | `SetAction`, `SetPowerAction`, `SaveLightsState` and `SetMultiAction(save)` can write to device memory | Not called, and stopped by the filter |
+| `SetAction` puts a fourth step in a report that has room for three, which cuts off its blue value | Chassis effects are sent with the SDK's sending function, three steps per report |
 | Several functions ignore failed sends | The filter records the first failure, and the device then gets no more commands |
 
 `Mappings`, `FXHelper` and `EventHandler` are not used. No registry key is written.
 
+## Effects
+
+**Not tested on the laptop yet.**
+
+- **Chassis.** Pulse, Breathing, Morph, Spectrum and Rainbow are lists of steps for each zone. Starting a change clears the running animation, so the effects of all zones are sent again each time. OpenRGB does the same.
+- **Keyboard.** The controller runs its effects on the whole keyboard. A key color first turns the effect off. The keys not selected then have an unknown color.
+- **Unknown until tested:** the meaning of the keyboard's speed value, whether the effect names match, and whether an effect survives a restart.
+
 ## Safeguards
 
 1. **Off at start.** The code that can send is created only when the user presses **Enable lighting control**. This lasts until they stop it or close the application.
-2. **Explicit changes.** Commands are sent only by **Apply color** and **Apply brightness**. Enabling, selecting, choosing a color, moving the slider, stopping and closing send nothing.
+2. **Explicit changes.** Commands are sent only by **Apply color**, **Apply effect** and **Apply brightness**. Enabling, selecting, choosing a color, moving the slider, stopping and closing send nothing.
 3. **Separate interface.** Monitoring uses `HardwareReader` and another copy of the SDK that cannot send.
 4. **Pace.** Chassis commands are at least 60 ms apart, with 1 second after a change is shown. OpenRGB uses the same times because the controller "doesn't like" many commands at once.
 5. **One program at a time.** Control cannot be enabled while `alienrgb-gui.exe` or `AWCC.exe` is running.
@@ -71,7 +83,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 
 - All 256 command bytes, each with all 256 values of a second byte, for both devices: only the commands above pass.
 - All 65,535 saved chassis slots are refused.
-- The SDK's save, power button and effect functions are stopped. Only allowed commands reached the fake device.
+- The SDK's save and power button functions are stopped, and so are effects with other values. Only allowed commands reached the fake device.
 - A device that is busy, crashed, unplugged or not answering gives an error within 5 seconds of simulated time, and gets nothing more.
 - Opening and closing the devices sends nothing.
 
@@ -92,7 +104,8 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 4, 2026-12-29: top to red, bottom to light blue, with corrected names | Passed. The user confirmed that both names match the correct locations. No keyboard command had been sent up to this point |
 | 5, 2026-12-29: Esc to red | Passed. First keyboard change: start, status, one key color, end of colors, show, all accepted. Esc turned red, the other keys kept their blue, and Esc and typing still work. Power settings and registry were unchanged |
 | 6, 2026-12-29: all keyboard to red | Passed. All 90 key lights were sent once and accepted. The user saw the whole keyboard change and the power button stay as it was |
-| 7, 2026-12-29: brightness 100%, 30%, 50% | Passed. All commands accepted, and the user confirmed that brightness works. The SDK rounds down, so the chassis was dimmed to 29% and 49% |
+| 7, 2026-12-29: brightness 100%, 30%, 50% | Passed. All commands accepted, and the user confirmed that brightness works. The SDK rounds down, so the chassis was dimmed to 29% and 49%; the application now rounds up |
+| Restart check | Not done yet. The user reports that the BIOS seems to set the lighting before Windows or any application starts |
 
 ## Live test plan (approved, run in stages by the user)
 
@@ -110,3 +123,20 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 8 | Restart the computer | Note which colors and brightness appear. This shows whether anything was kept |
 
 **Stop at once** if the power button changes, a wrong light changes, an error appears, or the keyboard stops typing properly. Close the application. If something still looks wrong, shut the computer down completely and start it again. If the old colors do not return, they can be set again here or in the application that set them.
+
+## Live test plan for effects (needs approval)
+
+Same rules as above. Speed 5 unless stated.
+
+| Step | Action | Expected |
+|---|---|---|
+| 1 | Rear Alienhead: Breathing, blue | It fades in and out. Other zones do not change |
+| 2 | Rear Stadium Top: solid green | Green, and the Alienhead keeps breathing |
+| 3 | Rear Alienhead: solid blue | Breathing stops |
+| 4 | All chassis: Pulse, Morph, Spectrum, Rainbow, one at a time | Each matches its name. Note the speed |
+| 5 | Keyboard: Breathing | The whole keyboard fades. Typing works |
+| 6 | Keyboard: speed 1, then 10 | Shows which end is faster |
+| 7 | Keyboard: the other seven effects, one at a time | Note what each really does |
+| 8 | All keyboard: solid color | The effect stops and all keys have the color |
+| 9 | Brightness 50% and 100% during an effect | It dims and returns. Note whether the effect stops |
+| 10 | When convenient: leave an effect on and shut down fully | Note what appears at the next start |

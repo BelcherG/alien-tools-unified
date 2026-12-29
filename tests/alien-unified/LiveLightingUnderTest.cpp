@@ -65,8 +65,8 @@ bool TryForbiddenLighting() {
     run(LightDevice::Chassis, [&](Functions& sdk) { Afx_lightblock light{ 4, { power, power } }; sdk.SetAction(&light); });
     run(LightDevice::Chassis, [&](Functions& sdk) { sdk.SetColor(4, red); });
     run(LightDevice::Chassis, [&](Functions& sdk) { Afx_lightblock light{ 0, { pulse, red } }; sdk.SetAction(&light); });
-    run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(3, 1, 1, 5, 0xff0000, 0xff00); });
-    run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(0, 1, 1, 5, 0, 0); });
+    run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(5, 1, 1, 5, 0xff0000, 0xff00); });
+    run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(3, 1, 1, 200, 0, 0); });
     run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetColor(200, red); });
     // Without an active gate nothing is sent at all.
     Functions sdk;

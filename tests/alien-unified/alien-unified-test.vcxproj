@@ -75,6 +75,7 @@
   <ItemGroup>
     <ClCompile Include="..\..\Common\CustomMutex.cpp" />
     <ClCompile Include="..\..\alien-unified\src\Canvas.cpp" />
+    <ClCompile Include="..\..\alien-unified\src\LightEffects.cpp" />
     <ClCompile Include="..\..\alien-unified\src\LightingFilter.cpp" />
     <ClCompile Include="..\..\alien-unified\src\LightingSession.cpp" />
     <ClCompile Include="..\..\alien-unified\src\LightMap.cpp" />

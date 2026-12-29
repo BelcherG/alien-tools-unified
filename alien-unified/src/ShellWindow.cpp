@@ -30,7 +30,7 @@ namespace {
 
 // Layout, in pixels at 96 DPI.
 constexpr int kDefaultWidth = 960, kDefaultHeight = 600;
-constexpr int kMinWidth = 640, kMinHeight = 560;
+constexpr int kMinWidth = 720, kMinHeight = 560;
 constexpr int kBannerHeight = 76;
 constexpr int kNavWidth = 168, kNavButtonHeight = 40;
 constexpr int kGap = 8;

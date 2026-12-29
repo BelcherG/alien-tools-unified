@@ -49,10 +49,18 @@ bool LightMapView::Create(HWND parent, int id, std::function<void()> selectionCh
     return window_ != nullptr;
 }
 
-void LightMapView::SetColors(std::map<LightKey, LightColor> colors) {
-    if (colors == colors_)
+bool LightMapView::Selected(LightDevice device) const {
+    for (size_t i = 0; i < map_.zones.size(); ++i)
+        if (selected_[i] && map_.zones[i].device == device)
+            return true;
+    return false;
+}
+
+void LightMapView::SetState(const LightingState& state) {
+    if (state.colors == colors_ && state.zoneEffects == zoneEffects_)
         return;
-    colors_ = std::move(colors);
+    colors_ = state.colors;
+    zoneEffects_ = state.zoneEffects;
     InvalidateRect(window_, nullptr, FALSE);
 }
 
@@ -94,7 +102,7 @@ std::wstring LightMapView::SelectionText() const {
         return L"Nothing selected";
     if (keys + zones == 1)
         return L"Selected: " + only->name;
-    return std::format(L"Selected: {} {}, {} chassis {}", keys, keys == 1 ? L"key" : L"keys", zones, zones == 1 ? L"zone" : L"zones");
+    return std::format(L"Selected: {} {}, {} {}", keys, keys == 1 ? L"key" : L"keys", zones, zones == 1 ? L"zone" : L"zones");
 }
 
 void LightMapView::Toggle(size_t zone) {
@@ -300,7 +308,10 @@ HRESULT LightMapView::Draw() {
             brush->SetColor(ToD2D(label));
             target_->DrawRectangle({ r.left + 5.5f, r.top + 5.5f, r.right - 5.5f, r.bottom - 5.5f }, brush.Get(), 1.0f);
         }
-        const std::wstring name = KeyLabel(zone.name);
+        std::wstring name = KeyLabel(zone.name);
+        if (zone.device == LightDevice::Chassis)
+            if (const auto effect = zoneEffects_.find(zone.lights.front()); effect != zoneEffects_.end())
+                name += std::format(L" ({})", EffectName(effect->second));
         brush->SetColor(ToD2D(label));
         target_->DrawTextW(name.c_str(), static_cast<UINT32>(name.size()), format.Get(), r, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }

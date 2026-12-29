@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <map>
 #include <optional>
 
 #include "LightingController.h"
@@ -197,7 +198,38 @@ public:
     bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color) override {
         return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
             std::vector<BYTE> ids(lights.begin(), lights.end());
-            return !ids.empty() && sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b }) && sdk.UpdateColors();
+            if (ids.empty())
+                return false;
+            if (device == LightDevice::Chassis) {
+                for (const BYTE id : ids)
+                    zoneEffects_.erase(id);
+                if (!sdk.Reset() || !SendZoneEffects(sdk))
+                    return false;
+            } else if (keyboardEffect_) {
+                keyboardEffect_ = false;
+                if (!sdk.SetGlobalEffects(0, 1, 1, 0, { 0 }, { 0 }))
+                    return false;
+            }
+            return sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b }) && sdk.UpdateColors();
+        });
+    }
+
+    bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect) override {
+        return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
+            if (effect.type == LightEffectType::Solid || !EffectSupported(effect.type, device))
+                return false;
+            if (device == LightDevice::Chassis) {
+                for (const BYTE id : lights)
+                    zoneEffects_[id] = effect;
+                return !lights.empty() && sdk.Reset() && SendZoneEffects(sdk) && sdk.UpdateColors();
+            }
+            keyboardEffect_ = true;
+            // 1: one color, 2: two colors, 3: the controller chooses.
+            const int colors = EffectColors(effect.type);
+            // The upstream application calls this value a delay, so a higher speed is a lower number.
+            const BYTE delay = static_cast<BYTE>(11 - std::clamp(effect.speed, 1, 10));
+            return sdk.SetGlobalEffects(KeyboardEffectNumber(effect.type), 1, static_cast<BYTE>(colors ? colors : 3), delay,
+                { effect.first.b, effect.first.g, effect.first.r }, { effect.second.b, effect.second.g, effect.second.r });
         });
     }
 
@@ -208,8 +240,8 @@ public:
                 lights[i].lightid = static_cast<BYTE>(i);
                 lights[i].data = 0;
             }
-            // Its return value only says whether colors must be sent again; failures are recorded by the gate.
-            sdk.SetBrightness(static_cast<BYTE>(std::clamp(percent, 0, 100) * 255 / 100), 255, &lights, false);
+            // Rounded up above, because the SDK rounds down. Its return value only says whether colors must be sent again; failures are recorded by the gate.
+            sdk.SetBrightness(static_cast<BYTE>((std::clamp(percent, 0, 100) * 255 + 99) / 100), 255, &lights, false);
             return sdk.UpdateColors();
         });
     }
@@ -221,6 +253,55 @@ private:
         AlienRGB_SDK::Functions sdk; // Closes its handle when destroyed; sends nothing then.
         FilteredHid::Gate gate{};
     };
+
+    static BYTE KeyboardEffectNumber(LightEffectType type) { // From the upstream ProfilesDialog.cpp.
+        switch (type) {
+        case LightEffectType::Breathing: return 2;
+        case LightEffectType::SideWave: return 3;
+        case LightEffectType::DualWave: return 4;
+        case LightEffectType::Pulse: return 8;
+        case LightEffectType::Morph: return 9;
+        case LightEffectType::Bounce: return 10;
+        case LightEffectType::Laser: return 11;
+        case LightEffectType::Rainbow: return 14;
+        default: return 0xff; // Refused by the filter.
+        }
+    }
+
+    // Starting a change clears the running animation, so the effects of all zones are sent every time.
+    // Uses the SDK's sending function directly: its SetAction cuts off the color of every fourth step.
+    bool SendZoneEffects(AlienRGB_SDK::Functions& sdk) const {
+        for (const auto& [id, effect] : zoneEffects_) {
+            std::vector<AlienRGB_SDK::Afx_icommand> zone{ { 6, { id } } };
+            if (!sdk.PrepareAndSend(AlienRGB_SDK::COMMV4_colorSel, &zone))
+                return false;
+            const auto steps = ZoneSteps(id, effect);
+            const int duration = 5500 - 500 * std::clamp(effect.speed, 1, 10); // 5 seconds to half a second per step.
+            const auto action = static_cast<BYTE>(effect.type == LightEffectType::Pulse ? AlienRGB_SDK::AlienFX_A_Pulse : AlienRGB_SDK::AlienFX_A_Morph);
+            for (size_t first = 0; first < steps.size(); first += 3) {
+                std::vector<AlienRGB_SDK::Afx_icommand> report;
+                for (size_t i = first; i < (std::min)(first + 3, steps.size()); ++i)
+                    report.push_back({ static_cast<int>(3 + 8 * (i - first)), { action, static_cast<BYTE>(duration >> 8), static_cast<BYTE>(duration), 0, 0xfa,
+                        steps[i].r, steps[i].g, steps[i].b } });
+                if (!sdk.PrepareAndSend(AlienRGB_SDK::COMMV4_colorSet, &report))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    static std::vector<LightColor> ZoneSteps(BYTE id, const LightEffect& effect) {
+        switch (effect.type) {
+        case LightEffectType::Pulse: return { effect.first };
+        case LightEffectType::Breathing: return { effect.first, {} };
+        case LightEffectType::Morph: return { effect.first, effect.second };
+        default: break;
+        }
+        std::vector<LightColor> colors{ { 255, 0, 0 }, { 255, 255, 0 }, { 0, 255, 0 }, { 0, 255, 255 }, { 0, 0, 255 }, { 255, 0, 255 } };
+        if (effect.type == LightEffectType::Rainbow) // As Spectrum, but each zone starts at another color.
+            std::rotate(colors.begin(), colors.begin() + id * 2 % colors.size(), colors.end());
+        return colors;
+    }
 
     template <typename Action> bool Use(LightDevice kind, Action action) {
         auto& device = devices_[static_cast<int>(kind)];
@@ -241,6 +322,8 @@ private:
     }
 
     std::optional<Device> devices_[kLightDeviceCount];
+    std::map<BYTE, LightEffect> zoneEffects_; // Running on the chassis, as far as this session knows.
+    bool keyboardEffect_ = false;
     std::wstring error_;
 };
 

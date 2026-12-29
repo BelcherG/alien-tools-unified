@@ -38,12 +38,27 @@ bool ChassisLights(std::span<const BYTE> report, size_t countAt) {
     return ZeroFrom(report, countAt + 1 + count);
 }
 
+// Up to three steps of 8 bytes: 1 pulse or 2 morph, duration in ms, tempo, color.
+bool EffectSteps(std::span<const BYTE> r) {
+    size_t at = 3;
+    for (; at < 27 && r[at]; at += 8) {
+        const int duration = r[at + 1] << 8 | r[at + 2];
+        if (r[at] > 2 || duration < 500 || duration > 5000 || r[at + 3] != 0 || r[at + 4] != 0xfa)
+            return false;
+    }
+    return at > 3 && ZeroFrom(r, at);
+}
+
 bool Chassis(std::span<const BYTE> r) {
     if (r.size() != kChassisReport || !StartsWith(r, { 0x00, 0x03 }))
         return false;
     switch (r[2]) {
     case 0x21: // Animation control: 1 start, 3 play, 4 clear. Only on 0xFFFF, the slot that is not saved.
         return r[3] == 0 && (r[4] == 1 || r[4] == 3 || r[4] == 4) && r[5] == 0xff && r[6] == 0xff && ZeroFrom(r, 7);
+    case 0x23: // Zone for the effect steps that follow, repeated.
+        return StartsWith(r.subspan(3), { 1, 0, 1 }) && r[6] < kChassisLights && ZeroFrom(r, 7);
+    case 0x24:
+        return EffectSteps(r);
     case 0x26: // Dimming, 0 to 100 percent.
         return r[3] <= 100 && r[4] == 0 && ChassisLights(r, 5);
     case 0x27: // One color for some lights.
@@ -60,6 +75,17 @@ bool KeyColors(std::span<const BYTE> r) {
     return at > 4 && r[3] == 0 && ZeroFrom(r, at);
 }
 
+// Effect number, speed, fixed bytes, color mode, two colors. Number 1 with 0xFE turns the effect off.
+bool KeyboardEffect(std::span<const BYTE> r) {
+    constexpr BYTE kEffects[] = { 2, 3, 4, 8, 9, 10, 11, 14 }; // Those the upstream application offers.
+    if (!StartsWith(r.subspan(4), { 0, 0, 1, 1, 1 }))
+        return false;
+    if (r[2] == 1)
+        return r[3] == 0xfe && ZeroFrom(r, 9);
+    return std::find(std::begin(kEffects), std::end(kEffects), r[2]) != std::end(kEffects) && r[3] >= 1 && r[3] <= 10
+        && r[9] <= 2 && ZeroFrom(r, 16);
+}
+
 bool Keyboard(std::span<const BYTE> r) {
     if (r.size() != kKeyboardReport || r[0] != 0xcc)
         return false;
@@ -71,6 +97,8 @@ bool Keyboard(std::span<const BYTE> r) {
         return r[2] == 0x02 ? KeyColors(r) : r[2] == 0x13 && ZeroFrom(r, 3); // Colors, or end of colors.
     case 0x8b: // Show the change.
         return r[2] == 0x01 && r[3] == 0xff && ZeroFrom(r, 4);
+    case 0x80:
+        return KeyboardEffect(r);
     case 0x83: // Brightness.
         return r[2] == 0x38 && r[3] == 0x9c && ZeroFrom(r, 5);
     }

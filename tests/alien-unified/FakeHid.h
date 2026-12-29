@@ -32,6 +32,6 @@ struct FakeHidWrites {
 };
 extern FakeHidWrites g_hidWrites;
 
-// SDK functions that save to the device or change the power button, and the other effects. Returns true if any reported success.
+// SDK functions that save to the device or change the power button, and effects outside the allowed values. Returns true if any reported success.
 bool TryForbiddenLighting();
 void RunLightingTests(void (*check)(bool ok, const char* what));

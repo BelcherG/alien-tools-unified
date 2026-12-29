@@ -10,6 +10,19 @@ struct LightColor {
     bool operator==(const LightColor&) const = default;
 };
 
+// Effects that the controllers run by themselves.
+enum class LightEffectType { Solid, Breathing, Pulse, Morph, Rainbow, Spectrum, SideWave, DualWave, Bounce, Laser };
+inline constexpr int kLightEffectCount = 10;
+
+struct LightEffect {
+    LightEffectType type = LightEffectType::Solid;
+    LightColor first, second;
+    int speed = 5; // 1 (slow) to 10 (fast).
+};
+const wchar_t* EffectName(LightEffectType type);
+bool EffectSupported(LightEffectType type, LightDevice device);
+int EffectColors(LightEffectType type); // How many of the two colors it uses.
+
 // The only interface that can change lighting. Monitoring never sees it.
 // One is created when the user enables lighting control, and only on the LightingSession thread. Calls may block.
 class LightingController {
@@ -20,8 +33,11 @@ public:
     virtual bool Open() = 0;
     virtual bool Available(LightDevice device) const = 0;
 
-    // Neither call saves anything in the device. After a failure the device gets no more commands.
+    // No call saves anything in the device. After a failure the device gets no more commands.
     virtual bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color) = 0;
+    // A chassis effect applies to the given zones, a keyboard effect always to the whole keyboard.
+    // SetColor ends an effect: for the given chassis zones, or for the whole keyboard.
+    virtual bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect) = 0;
     virtual bool SetBrightness(LightDevice device, int percent) = 0;
 
     virtual std::wstring Error() const = 0; // Of the last call that returned false.

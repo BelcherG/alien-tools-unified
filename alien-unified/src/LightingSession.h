@@ -13,13 +13,16 @@ struct LightingState {
     Status status = Status::Off;
     std::wstring message;
     bool available[kLightDeviceCount]{};
+    std::map<BYTE, LightEffectType> zoneEffects; // Chassis zones with an effect from this session.
+    std::optional<LightEffectType> keyboardEffect;
     std::map<LightKey, LightColor> colors; // Applied in this session. Lights not listed are unknown: they cannot be read.
 };
 
 struct LightingCommand {
-    std::vector<LightKey> lights; // For color.
+    std::vector<LightKey> lights; // For color and effect.
     std::optional<LightColor> color;
     std::optional<int> brightness; // Percent, for all available devices.
+    std::optional<LightEffect> effect;
 };
 
 // Lighting control from the moment the user enables it until they stop it. Runs the controller on its own thread.

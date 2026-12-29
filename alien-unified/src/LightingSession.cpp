@@ -46,6 +46,25 @@ void UpdateAvailability(LightingState& state, const LightingController& controll
         state.status = Status::Failed;
 }
 
+// Removes what is known about a device, or about some of its lights.
+void Forget(LightingState& state, LightDevice device) {
+    std::erase_if(state.colors, [&](const auto& entry) { return entry.first.first == device; });
+    if (device == LightDevice::Keyboard)
+        state.keyboardEffect.reset();
+    else
+        state.zoneEffects.clear();
+}
+void ForgetLights(LightingState& state, LightDevice device, const std::vector<BYTE>& ids) {
+    if (device == LightDevice::Keyboard) {
+        Forget(state, device);
+        return;
+    }
+    for (const BYTE id : ids) {
+        state.colors.erase({ device, id });
+        state.zoneEffects.erase(id);
+    }
+}
+
 void Execute(const LightingCommand& command, LightingController& controller, LightingState& state) {
     std::wstring errors;
     int changed = 0;
@@ -55,19 +74,34 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
             return;
         }
         errors += (errors.empty() ? L"" : L" ") + controller.Error();
-        // The device may show anything now.
-        std::erase_if(state.colors, [&](const auto& entry) { return entry.first.first == device; });
+        Forget(state, device); // It may show anything now.
     };
     for (const auto device : { LightDevice::Keyboard, LightDevice::Chassis }) {
+        std::vector<BYTE> ids;
+        for (const auto& [owner, id] : command.lights)
+            if (owner == device)
+                ids.push_back(id);
+        if (command.effect && !ids.empty()) {
+            const bool ok = controller.SetEffect(device, ids, *command.effect);
+            Log::Info(std::format(L"Lighting: effect {} (speed {}) for {}: {}.", EffectName(command.effect->type), command.effect->speed,
+                DeviceName(device), ok ? L"sent" : L"failed"));
+            if (ok) {
+                ForgetLights(state, device, ids);
+                if (device == LightDevice::Keyboard)
+                    state.keyboardEffect = command.effect->type;
+                else
+                    for (const BYTE id : ids)
+                        state.zoneEffects[id] = command.effect->type;
+            }
+            note(device, ok);
+        }
         if (command.color) {
-            std::vector<BYTE> ids;
-            for (const auto& [owner, id] : command.lights)
-                if (owner == device)
-                    ids.push_back(id);
             if (!ids.empty()) {
                 const bool ok = controller.SetColor(device, ids, *command.color);
                 Log::Info(std::format(L"Lighting: color #{:02X}{:02X}{:02X} for {} {} lights: {}.", command.color->r, command.color->g,
                     command.color->b, ids.size(), DeviceName(device), ok ? L"sent" : L"failed"));
+                if (ok && (device == LightDevice::Chassis || state.keyboardEffect)) // Turning a keyboard effect off affects all keys.
+                    ForgetLights(state, device, ids);
                 if (ok)
                     for (const BYTE id : ids)
                         state.colors[{ device, id }] = *command.color;

@@ -34,7 +34,8 @@ private:
     void Layout();
     void Update();
     void ToggleControl();
-    void PickColor();
+    void PickColor(COLORREF& color);
+    LightEffectType Effect() const;
     void Apply(bool brightness);
     void DrawSwatch(const DRAWITEMSTRUCT& item) const;
     HWND Item(int id) const { return GetDlgItem(window_, id); }
@@ -43,7 +44,7 @@ private:
     Actions actions_;
     LightMapView map_;
     LightingSession session_;
-    COLORREF color_ = RGB(0, 120, 255);
+    COLORREF color_ = RGB(0, 120, 255), secondColor_ = RGB(255, 0, 128);
     COLORREF customColors_[16]{};
     HWND window_ = nullptr;
 };

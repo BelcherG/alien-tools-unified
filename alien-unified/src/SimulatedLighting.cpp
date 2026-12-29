@@ -22,6 +22,9 @@ public:
         return opened_ && !(device == LightDevice::Chassis && scenario_ == LightingSimulation::NoChassis);
     }
     bool SetColor(LightDevice device, std::span<const BYTE>, LightColor) override { return Send(device); }
+    bool SetEffect(LightDevice device, std::span<const BYTE>, const LightEffect& effect) override {
+        return EffectSupported(effect.type, device) && Send(device);
+    }
     bool SetBrightness(LightDevice device, int) override { return Send(device); }
     std::wstring Error() const override { return error_; }
 

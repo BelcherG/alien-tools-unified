@@ -97,15 +97,26 @@ void TestFilter(const LightMap& map) {
     for (int command = 0; command < 256; ++command)
         for (int next = 0; next < 256; ++next) {
             const BYTE c = static_cast<BYTE>(command), n = static_cast<BYTE>(next);
-            const std::initializer_list<BYTE> chassisData[] = { { 0, 3, c, n }, { 0, 3, c, n, 0, 1, 0 }, { 0, 3, c, 0, n, 0xff, 0xff }, { 0, 3, c, 9, 9, 9, 0, 1, n }, { 0, 3, c, 0, n, 0, 0x61 } };
+            const std::initializer_list<BYTE> chassisData[] = { { 0, 3, c, n }, { 0, 3, c, n, 0, 1, 0 }, { 0, 3, c, 0, n, 0xff, 0xff }, { 0, 3, c, 9, 9, 9, 0, 1, n }, { 0, 3, c, 0, n, 0, 0x61 },
+                { 0, 3, c, 1, 0, 1, n }, { 0, 3, c, n, 7, 0xd0, 0, 0xfa, 1, 2, 3 } };
             for (const auto& data : chassisData) if (AllowedC(data)) first.insert(command);
-            const std::initializer_list<BYTE> keyboardData[] = { { 0xcc, c, n }, { 0xcc, c, n, 0xff }, { 0xcc, c, n, 0, 1, 9, 9, 9 }, { 0xcc, c, n, 0x9c, 50 } };
+            const std::initializer_list<BYTE> keyboardData[] = { { 0xcc, c, n }, { 0xcc, c, n, 0xff }, { 0xcc, c, n, 0, 1, 9, 9, 9 }, { 0xcc, c, n, 0x9c, 50 },
+                { 0xcc, c, n, 5, 0, 0, 1, 1, 1, 0, 1, 2, 3 } };
             for (const auto& data : keyboardData) if (AllowedK(data)) second.insert(command);
             if (command == 0x21 && AllowedC({ 0, 3, 0x21, 0, n, 0xff, 0xff })) animation.insert(next);
         }
-    Check(first == std::set<int>{ 0x21, 0x26, 0x27 }, "chassis: only commands 0x21, 0x26 and 0x27 of 256");
+    Check(first == std::set<int>{ 0x21, 0x23, 0x24, 0x26, 0x27 }, "chassis: only five commands of 256");
     Check(animation == std::set<int>{ 1, 3, 4 }, "chassis: only start, play and clear; save, default and startup are refused");
-    Check(second == std::set<int>{ 0x83, 0x8b, 0x8c, 0x93, 0x94 }, "keyboard: only five commands of 256");
+    Check(second == std::set<int>{ 0x80, 0x83, 0x8b, 0x8c, 0x93, 0x94 }, "keyboard: only six commands of 256");
+    std::set<int> effects;
+    for (int i = 0; i < 256; ++i)
+        if (AllowedK({ 0xcc, 0x80, static_cast<BYTE>(i), 5, 0, 0, 1, 1, 1 })) effects.insert(i);
+    Check(effects == std::set<int>{ 2, 3, 4, 8, 9, 10, 11, 14 } && AllowedK({ 0xcc, 0x80, 1, 0xfe, 0, 0, 1, 1, 1 }), "keyboard: only the eight known effects, and off");
+    Check(!AllowedK({ 0xcc, 0x80, 2, 0, 0, 0, 1, 1, 1 }) && !AllowedK({ 0xcc, 0x80, 2, 11, 0, 0, 1, 1, 1 }) && !AllowedK({ 0xcc, 0x80, 2, 5, 1, 0, 1, 1, 1 })
+        && !AllowedK({ 0xcc, 0x80, 2, 5, 0, 0, 1, 1, 1, 3 }), "keyboard: effect speed, color mode and fixed bytes are checked");
+    Check(AllowedC({ 0, 3, 0x23, 1, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x23, 1, 0, 1, 4 }) && !AllowedC({ 0, 3, 0x23, 1, 0, 2, 0, 1 }), "chassis: effects cannot select the power button");
+    Check(!AllowedC({ 0, 3, 0x24, 3, 7, 0xd0, 0, 0xfa }) && !AllowedC({ 0, 3, 0x24, 2, 0, 50, 0, 0xfa }) && !AllowedC({ 0, 3, 0x24, 2, 0xff, 0xff, 0, 0xfa })
+        && !AllowedC({ 0, 3, 0x24, 2, 7, 0xd0, 0, 5 }), "chassis: effect type, duration and tempo are checked");
     bool saved = false;
     for (int slot = 0; slot < 0xffff; ++slot)
         for (BYTE action = 0; action < 9; ++action)
@@ -118,6 +129,54 @@ void TestFilter(const LightMap& map) {
     Check(!AllowedC({ 1, 3, 0x27, 1, 2, 3, 0, 1, 0 }) && !IsAllowedLightingReport(LightDevice::Chassis, Bytes{ 0, 3, 0x21 }) && !IsAllowedLightingReport(LightDevice::Keyboard, Bytes{}),
         "a wrong report ID or length is refused");
     Check(!AllowedK({ 0xcc, 0x8c, 0x02, 0, 1, 1, 1, 1, 0, 5 }) && !AllowedK({ 0xcc, 0x8c, 0x02 }), "keyboard: stray data and empty color lists are refused");
+}
+
+bool Sent(size_t at, std::initializer_list<BYTE> start) {
+    return at < g_hidWrites.sent.size() && g_hidWrites.sent[at].bytes == Report(g_hidWrites.sent[at].feature ? LightDevice::Keyboard : LightDevice::Chassis, start);
+}
+
+void TestEffects() {
+    puts("\n[effects with fake devices]");
+    const LightColor red{ 255, 0, 0 }, blue{ 0, 0, 255 };
+    const auto zone = [](int id) { return std::span(kChassisIds).subspan(id, 1); };
+    Reset();
+    const auto live = CreateLiveLighting();
+    live->Open();
+    g_hidWrites.status = 33; // Fixed, because the tests below clear the list of sent reports.
+    Check(live->SetEffect(LightDevice::Chassis, zone(2), { LightEffectType::Breathing, red, blue, 7 }) && g_hidWrites.sent.size() == 5
+        && Sent(2, { 0, 3, 0x23, 1, 0, 1, 2 }) && Sent(3, { 0, 3, 0x24, 2, 0x07, 0xd0, 0, 0xfa, 255, 0, 0, 2, 0x07, 0xd0, 0, 0xfa }), "breathing: color, then black, 2 seconds each");
+    Print("Rear Alienhead breathing red:");
+    g_hidWrites.sent.clear();
+    Check(live->SetEffect(LightDevice::Chassis, zone(0), { LightEffectType::Spectrum, red, blue, 10 }) && g_hidWrites.sent.size() == 8
+        && g_hidWrites.sent[2].bytes[6] == 0 && Sent(4, { 0, 3, 0x24, 2, 1, 0xf4, 0, 0xfa, 0, 255, 255, 2, 1, 0xf4, 0, 0xfa, 0, 0, 255, 2, 1, 0xf4, 0, 0xfa, 255, 0, 255 })
+        && g_hidWrites.sent[5].bytes[6] == 2, "a second effect sends the first one again; six colors are complete");
+    Print("then Rear Stadium Top spectrum:");
+    g_hidWrites.sent.clear();
+    Check(live->SetColor(LightDevice::Chassis, zone(1), blue) && g_hidWrites.sent.size() == 9 && Sent(7, { 0, 3, 0x27, 0, 0, 255, 0, 1, 1 }), "a color on another zone keeps both effects");
+    g_hidWrites.sent.clear();
+    Check(live->SetColor(LightDevice::Chassis, kChassisIds, blue) && g_hidWrites.sent.size() == 4, "a color ends the effects of its zones");
+    for (const auto type : { LightEffectType::Pulse, LightEffectType::Morph, LightEffectType::Rainbow })
+        for (int speed = 1; speed <= 10; ++speed)
+            if (!live->SetEffect(LightDevice::Chassis, kChassisIds, { type, red, blue, speed })) Check(false, "a chassis effect was refused");
+
+    g_hidWrites.sent.clear();
+    const BYTE key[] = { 0 };
+    Check(live->SetEffect(LightDevice::Keyboard, key, { LightEffectType::Morph, { 1, 2, 3 }, { 4, 5, 6 }, 8 }) && g_hidWrites.sent.size() == 4
+        && Sent(2, { 0xcc, 0x80, 9, 3, 0, 0, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6 }), "a keyboard effect sends its number, speed and two colors");
+    Print("keyboard morph:");
+    g_hidWrites.sent.clear();
+    Check(live->SetColor(LightDevice::Keyboard, key, red) && g_hidWrites.sent.size() == 9 && Sent(2, { 0xcc, 0x80, 1, 0xfe, 0, 0, 1, 1, 1 }), "a key color first turns the keyboard effect off");
+    Print("then Esc to red:");
+    g_hidWrites.sent.clear();
+    Check(live->SetColor(LightDevice::Keyboard, key, red) && g_hidWrites.sent.size() == 5, "and only once");
+    for (int i = 1; i < kLightEffectCount; ++i)
+        for (int speed = 1; speed <= 10; ++speed)
+            if (const auto type = static_cast<LightEffectType>(i); EffectSupported(type, LightDevice::Keyboard) && !live->SetEffect(LightDevice::Keyboard, key, { type, red, blue, speed }))
+                Check(false, "a keyboard effect was refused");
+    Check(OnlyAllowed() && live->Available(LightDevice::Keyboard) && live->Available(LightDevice::Chassis), "all effects at all speeds pass the filter");
+    const BYTE powerButton[] = { 4 };
+    g_hidWrites.sent.clear();
+    Check(!live->SetEffect(LightDevice::Chassis, powerButton, { LightEffectType::Pulse, red, blue, 5 }) && OnlyAllowed(), "no effect on the power button");
 }
 
 void TestLive(const LightMap& map) {
@@ -160,6 +219,12 @@ void TestLive(const LightMap& map) {
         g_hidWrites.sent.clear();
         Check(live->SetBrightness(LightDevice::Keyboard, 50) && OnlyAllowed(), "keyboard brightness is set");
         Print("keyboard brightness 50%:");
+        bool exact = true;
+        for (int percent = 0; percent <= 100; ++percent) {
+            g_hidWrites.sent.clear();
+            exact &= live->SetBrightness(LightDevice::Chassis, percent) && g_hidWrites.sent[0].bytes[3] == 100 - percent;
+        }
+        Check(exact, "every chassis brightness is exact");
         g_hidWrites.sent.clear();
         const BYTE powerButton[] = { 4 };
         Check(!live->SetColor(LightDevice::Chassis, powerButton, { 1, 1, 1 }) && !live->Error().empty(), "the power button is refused");
@@ -217,20 +282,26 @@ void TestSession() {
     {
         Reset();
         LightingSession session;
-        Check(session.State().status == Status::Off && !session.Send({ { key }, red, {} }) && g_hidOpened.empty(), "off until started, and then commands are ignored");
+        Check(session.State().status == Status::Off && !session.Send({ { key }, red, {}, {} }) && g_hidOpened.empty(), "off until started, and then commands are ignored");
         session.Start([] { return CreateLiveLighting(); }, nullptr, 0);
         auto state = WaitFor(session, Status::Ready);
         Check(state.status == Status::Ready && state.colors.empty() && g_hidWrites.sent.empty(), "starting sends nothing and knows no colors");
-        Check(session.Send({ { key, zone }, red, {} }), "a command is accepted");
+        Check(session.Send({ { key, zone }, red, {}, {} }), "a command is accepted");
         state = WaitFor(session, Status::Ready);
         Check(state.colors.size() == 2 && state.colors.at(zone) == red && OnlyAllowed(), "applied colors are remembered");
+        session.Send({ { key, zone }, {}, {}, LightEffect{ LightEffectType::Pulse, red, red, 5 } });
+        state = WaitFor(session, Status::Ready);
+        Check(state.colors.empty() && state.keyboardEffect == LightEffectType::Pulse && state.zoneEffects.size() == 1, "effects replace the known colors");
+        session.Send({ { key, zone }, red, {}, {} });
+        state = WaitFor(session, Status::Ready);
+        Check(state.colors.size() == 2 && !state.keyboardEffect && state.zoneEffects.empty(), "colors replace the effects");
         g_hidWrites.failAfter = 0;
-        session.Send({ { zone }, red, {} });
+        session.Send({ { zone }, red, {}, {} });
         state = WaitFor(session, Status::Ready);
         Check(state.colors.size() == 1 && !state.available[1] && state.available[0] && !state.message.empty(), "after a failure the device's colors are unknown again");
-        session.Send({ {}, {}, 50 });
+        session.Send({ {}, {}, 50, {} });
         state = WaitFor(session, Status::Failed);
-        Check(state.status == Status::Failed && !session.Send({ { key }, red, {} }), "with no device left, the session has failed");
+        Check(state.status == Status::Failed && !session.Send({ { key }, red, {}, {} }), "with no device left, the session has failed");
         const auto count = g_hidWrites.sent.size();
         session.Stop();
         Check(!session.Active() && session.State().status == Status::Off && g_hidWrites.sent.size() == count, "stopping sends nothing");
@@ -252,5 +323,6 @@ void RunLightingTests(void (*check)(bool ok, const char* what)) {
     TestMap(map);
     TestFilter(map);
     TestLive(map);
+    TestEffects();
     TestSession();
 }

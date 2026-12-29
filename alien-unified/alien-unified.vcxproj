@@ -76,6 +76,7 @@
   <ItemGroup>
     <ClCompile Include="..\Common\CustomMutex.cpp" />
     <ClCompile Include="src\Canvas.cpp" />
+    <ClCompile Include="src\LightEffects.cpp" />
     <ClCompile Include="src\LightingFilter.cpp">
       <ExcludedFromBuild Condition="'$(LiveLighting)'!='1'">true</ExcludedFromBuild>
     </ClCompile>

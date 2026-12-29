@@ -64,9 +64,14 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         DrawSwatch(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
         return TRUE;
     case WM_HSCROLL:
-        Update(); // Shows the new brightness; nothing is sent.
+        Update(); // Shows the new speed or brightness; nothing is sent.
         return 0;
     case WM_COMMAND:
+        if (LOWORD(wParam) == IDC_LIGHTING_EFFECT) {
+            if (HIWORD(wParam) == CBN_SELCHANGE)
+                Update();
+            return 0;
+        }
         if (HIWORD(wParam) != BN_CLICKED)
             break;
         switch (LOWORD(wParam)) {
@@ -74,7 +79,8 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         case IDC_LIGHTING_KEYBOARD: map_.SelectAll(LightDevice::Keyboard); return 0;
         case IDC_LIGHTING_CHASSIS: map_.SelectAll(LightDevice::Chassis); return 0;
         case IDC_LIGHTING_CLEAR: map_.ClearSelection(); return 0;
-        case IDC_LIGHTING_COLOR: PickColor(); return 0;
+        case IDC_LIGHTING_COLOR: PickColor(color_); return 0;
+        case IDC_LIGHTING_COLOR2: PickColor(secondColor_); return 0;
         case IDC_LIGHTING_APPLY: Apply(false); return 0;
         case IDC_LIGHTING_SETBRIGHT: Apply(true); return 0;
         }
@@ -101,13 +107,27 @@ bool LightingPage::CreateControls() {
         && add(WC_BUTTONW, L"All &keyboard", button, IDC_LIGHTING_KEYBOARD)
         && add(WC_BUTTONW, L"All c&hassis", button, IDC_LIGHTING_CHASSIS)
         && add(WC_BUTTONW, L"Clear selectio&n", button, IDC_LIGHTING_CLEAR)
-        && add(WC_BUTTONW, L"Choose colo&r...", button, IDC_LIGHTING_COLOR)
+        && add(WC_COMBOBOXW, L"Effect", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, IDC_LIGHTING_EFFECT)
+        && add(WC_BUTTONW, L"Colo&r...", button, IDC_LIGHTING_COLOR)
         && add(WC_STATICW, L"", SS_OWNERDRAW, IDC_LIGHTING_SWATCH)
-        && add(WC_BUTTONW, L"&Apply color", button, IDC_LIGHTING_APPLY)
+        && add(WC_BUTTONW, L"Color &2...", button, IDC_LIGHTING_COLOR2)
+        && add(WC_STATICW, L"", SS_OWNERDRAW, IDC_LIGHTING_SWATCH2)
+        && add(WC_STATICW, L"", SS_LEFT | SS_CENTERIMAGE, IDC_LIGHTING_SPEEDTEXT)
+        && add(TRACKBAR_CLASSW, L"Effect speed", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, IDC_LIGHTING_SPEED)
+        && add(WC_BUTTONW, L"", button, IDC_LIGHTING_APPLY)
         && add(TRACKBAR_CLASSW, L"Brightness", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, IDC_LIGHTING_BRIGHTNESS)
         && add(WC_BUTTONW, L"", button, IDC_LIGHTING_SETBRIGHT);
     if (!ok)
         return false;
+    for (int i = 0; i < kLightEffectCount; ++i) {
+        const auto type = static_cast<LightEffectType>(i);
+        const wchar_t* only = !EffectSupported(type, LightDevice::Chassis) ? L" (keyboard)" : !EffectSupported(type, LightDevice::Keyboard) ? L" (chassis)" : L"";
+        ComboBox_AddString(Item(IDC_LIGHTING_EFFECT), (std::wstring(EffectName(type)) + only).c_str());
+    }
+    ComboBox_SetCurSel(Item(IDC_LIGHTING_EFFECT), 0);
+    SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_SETRANGE, TRUE, MAKELPARAM(1, 10));
+    SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_SETPAGESIZE, 0, 1);
+    SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_SETPOS, TRUE, 5);
     SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
     SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPAGESIZE, 0, 10);
     SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_SETPOS, TRUE, 100);
@@ -137,15 +157,23 @@ void LightingPage::Layout() {
     place(IDC_LIGHTING_ENABLE, 0, 0, enable, row);
     place(IDC_LIGHTING_STATUS, enable + gap, 0, width - enable - gap, scale(36));
 
-    const int mapTop = scale(42), rows = 3 * row + 3 * gap;
+    const int mapTop = scale(42), rows = 4 * row + 3 * gap;
     place(IDC_LIGHTING_MAP, 0, mapTop, width, client.bottom - mapTop - rows - gap);
     int y = client.bottom - rows;
     place(IDC_LIGHTING_KEYBOARD, 0, y, column, row);
     place(IDC_LIGHTING_CHASSIS, column + gap, y, column, row);
     place(IDC_LIGHTING_CLEAR, 2 * (column + gap), y, column, row);
     y += row + gap;
-    place(IDC_LIGHTING_COLOR, 0, y, column, row);
-    place(IDC_LIGHTING_SWATCH, column + gap, y, column, row);
+    const int half = (column - gap / 2) / 2;
+    place(IDC_LIGHTING_EFFECT, 0, y + scale(2), column, scale(300)); // The height includes the open list.
+    place(IDC_LIGHTING_COLOR, column + gap, y, half, row);
+    place(IDC_LIGHTING_SWATCH, column + gap + half + gap / 2, y, half, row);
+    place(IDC_LIGHTING_COLOR2, 2 * (column + gap), y, half, row);
+    place(IDC_LIGHTING_SWATCH2, 2 * (column + gap) + half + gap / 2, y, half, row);
+    y += row + gap;
+    const int speedText = scale(70);
+    place(IDC_LIGHTING_SPEEDTEXT, 0, y, speedText, row);
+    place(IDC_LIGHTING_SPEED, speedText, y, 2 * column + gap - speedText, row);
     place(IDC_LIGHTING_APPLY, 2 * (column + gap), y, column, row);
     y += row + gap;
     place(IDC_LIGHTING_BRIGHTNESS, 0, y, 2 * column + gap, row);
@@ -166,23 +194,44 @@ void LightingPage::Update() {
     const bool ready = state.status == LightingState::Status::Ready;
     const auto selection = map_.SelectedLights();
     const auto sendable = [&](const LightKey& light) { return state.available[static_cast<int>(light.first)]; };
+    const LightEffectType effect = Effect();
+    const bool solid = effect == LightEffectType::Solid;
+    const bool keys = map_.Selected(LightDevice::Keyboard), zones = map_.Selected(LightDevice::Chassis);
+    const bool supported = (!keys || EffectSupported(effect, LightDevice::Keyboard)) && (!zones || EffectSupported(effect, LightDevice::Chassis));
+    std::wstring note = map_.SelectionText() + L".";
+    if (!supported)
+        note += std::format(L" {}: {} only.", EffectName(effect), EffectSupported(effect, LightDevice::Chassis) ? L"chassis" : L"keyboard");
+    else if (!solid && keys)
+        note += L" Uses all keys.";
+    else if (state.keyboardEffect)
+        note += std::format(L" Keyboard effect: {}.", EffectName(*state.keyboardEffect));
 
     setText(IDC_LIGHTING_ENABLE, session_.Active() ? L"S&top lighting control" : L"&Enable lighting control");
     EnableWindow(Item(IDC_LIGHTING_ENABLE), actions_.create != nullptr && !map_.Empty());
     setText(IDC_LIGHTING_STATUS, (session_.Active() ? state.message
         : actions_.create ? L"Off. No light can be changed. Current colors are unknown: the lights cannot be read."
-                          : L"Preview only. This version cannot send colors yet.") + L"\n" + map_.SelectionText() + L".");
+                          : L"Preview only. This version cannot send colors yet.") + L"\n" + note);
     // A focused button that becomes disabled would leave the keyboard user nowhere.
     const auto enable = [&](int id, bool on) {
         if (!on && GetFocus() == Item(id) && !session_.Active())
             ::SetFocus(Item(IDC_LIGHTING_ENABLE));
         EnableWindow(Item(id), on);
     };
-    enable(IDC_LIGHTING_APPLY, ready && std::any_of(selection.begin(), selection.end(), sendable));
+    enable(IDC_LIGHTING_APPLY, ready && supported && std::any_of(selection.begin(), selection.end(), sendable));
     enable(IDC_LIGHTING_SETBRIGHT, ready);
     setText(IDC_LIGHTING_SETBRIGHT, std::format(L"Apply &brightness ({}%)", SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_GETPOS, 0, 0)));
-    setText(IDC_LIGHTING_SWATCH, std::format(L"#{:02X}{:02X}{:02X}", GetRValue(color_), GetGValue(color_), GetBValue(color_)));
-    map_.SetColors(state.colors);
+    setText(IDC_LIGHTING_APPLY, solid ? L"&Apply color" : L"&Apply effect");
+    enable(IDC_LIGHTING_COLOR, EffectColors(effect) >= 1);
+    enable(IDC_LIGHTING_COLOR2, EffectColors(effect) >= 2);
+    enable(IDC_LIGHTING_SPEED, !solid);
+    setText(IDC_LIGHTING_SPEEDTEXT, std::format(L"Speed: {}", SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_GETPOS, 0, 0)));
+    const auto swatch = [&](int id, COLORREF color, bool used) {
+        setText(id, used ? std::format(L"#{:02X}{:02X}{:02X}", GetRValue(color), GetGValue(color), GetBValue(color)) : L"Not used");
+        InvalidateRect(Item(id), nullptr, TRUE);
+    };
+    swatch(IDC_LIGHTING_SWATCH, color_, EffectColors(effect) >= 1);
+    swatch(IDC_LIGHTING_SWATCH2, secondColor_, EffectColors(effect) >= 2);
+    map_.SetState(state);
 }
 
 void LightingPage::ToggleControl() {
@@ -202,20 +251,26 @@ void LightingPage::ToggleControl() {
     actions_.controlChanged();
 }
 
-void LightingPage::PickColor() {
+LightEffectType LightingPage::Effect() const {
+    return static_cast<LightEffectType>((std::max)(ComboBox_GetCurSel(Item(IDC_LIGHTING_EFFECT)), 0));
+}
+
+void LightingPage::PickColor(COLORREF& color) {
     CHOOSECOLORW dialog{ sizeof(dialog) };
     dialog.hwndOwner = GetAncestor(window_, GA_ROOT);
-    dialog.rgbResult = color_;
+    dialog.rgbResult = color;
     dialog.lpCustColors = customColors_;
     dialog.Flags = CC_FULLOPEN | CC_RGBINIT;
     if (!ChooseColorW(&dialog))
         return;
-    color_ = dialog.rgbResult;
+    color = dialog.rgbResult;
     Update();
-    InvalidateRect(Item(IDC_LIGHTING_SWATCH), nullptr, TRUE);
 }
 
 void LightingPage::Apply(bool brightness) {
+    Update();
+    if (!IsWindowEnabled(Item(brightness ? IDC_LIGHTING_SETBRIGHT : IDC_LIGHTING_APPLY)))
+        return; // Programs such as screen readers can press a disabled button.
     LightingCommand command;
     if (brightness) {
         command.brightness = static_cast<int>(SendMessageW(Item(IDC_LIGHTING_BRIGHTNESS), TBM_GETPOS, 0, 0));
@@ -224,20 +279,27 @@ void LightingPage::Apply(bool brightness) {
         for (const auto& light : map_.SelectedLights())
             if (state.available[static_cast<int>(light.first)])
                 command.lights.push_back(light);
-        command.color = LightColor{ GetRValue(color_), GetGValue(color_), GetBValue(color_) };
+        const auto convert = [](COLORREF c) { return LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) }; };
+        if (const auto effect = Effect(); effect == LightEffectType::Solid)
+            command.color = convert(color_);
+        else
+            command.effect = LightEffect{ effect, convert(color_), convert(secondColor_), static_cast<int>(SendMessageW(Item(IDC_LIGHTING_SPEED), TBM_GETPOS, 0, 0)) };
     }
     session_.Send(std::move(command));
     Update();
 }
 
 void LightingPage::DrawSwatch(const DRAWITEMSTRUCT& item) const {
-    const HBRUSH brush = CreateSolidBrush(color_);
+    const bool second = item.CtlID == IDC_LIGHTING_SWATCH2;
+    const bool used = EffectColors(Effect()) >= (second ? 2 : 1);
+    const COLORREF color = used ? (second ? secondColor_ : color_) : GetSysColor(COLOR_WINDOW);
+    const HBRUSH brush = CreateSolidBrush(color);
     FillRect(item.hDC, &item.rcItem, brush);
     DeleteObject(brush);
     FrameRect(item.hDC, &item.rcItem, GetSysColorBrush(COLOR_WINDOWTEXT));
-    const int luminance = (299 * GetRValue(color_) + 587 * GetGValue(color_) + 114 * GetBValue(color_)) / 1000;
+    const int luminance = (299 * GetRValue(color) + 587 * GetGValue(color) + 114 * GetBValue(color)) / 1000;
     SetBkMode(item.hDC, TRANSPARENT);
-    SetTextColor(item.hDC, luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255));
+    SetTextColor(item.hDC, !used ? GetSysColor(COLOR_GRAYTEXT) : luminance > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255));
     wchar_t text[16]{};
     GetWindowTextW(item.hwndItem, text, 16);
     RECT area = item.rcItem;

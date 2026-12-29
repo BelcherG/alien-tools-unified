@@ -43,6 +43,7 @@ To try the Dashboard and the Lighting page without hardware, start the applicati
 | `src/Monitor.*` | Polls the reader on its own thread |
 | `src/LightingController.h` | The only interface that can change lighting |
 | `src/LiveLighting.cpp` | Changes lighting through the AlienRGB SDK |
+| `src/LightEffects.cpp` | Names and devices of the built-in effects |
 | `src/LightingFilter.*` | Passes only the lighting commands that are needed |
 | `src/SimulatedLighting.cpp` | Lighting devices for testing |
 | `src/LightingSession.*` | Runs lighting control on its own thread while it is enabled |
