@@ -2,26 +2,35 @@
 
 #include <windowsx.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <shellapi.h>
 
 #include <algorithm>
 #include <format>
 
 #include "Log.h"
+#include "Report.h"
 #include "SingleInstance.h"
 #include "resource.h"
 
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
+
+// Set by the project file. Until the read-only operations are approved, builds do not touch the hardware.
+#ifndef ALIENUNIFIED_LIVE_HARDWARE
+#define ALIENUNIFIED_LIVE_HARDWARE 0
+#endif
 
 namespace {
 
 // Layout, in pixels at 96 DPI.
 constexpr int kDefaultWidth = 960, kDefaultHeight = 600;
-constexpr int kMinWidth = 640, kMinHeight = 420;
+constexpr int kMinWidth = 640, kMinHeight = 560;
 constexpr int kBannerHeight = 76;
 constexpr int kNavWidth = 168, kNavButtonHeight = 40;
 constexpr int kGap = 8;
-constexpr int kSettingsTop = 100;
+constexpr int kSettingsTop = 76;
+constexpr UINT kSnapshotMessage = WM_APP + 1;
 
 // Amber, so the status stands out from the rest of the window.
 constexpr Canvas::Colors kBannerColors{ RGB(255, 193, 7), RGB(0, 0, 0) };
@@ -33,7 +42,7 @@ struct PageInfo {
 };
 
 constexpr std::array<PageInfo, kPageCount> kPages{ {
-    { L"&Dashboard", L"Dashboard", L"Temperatures, fan speeds, thermal profile and lighting profile will appear here." },
+    { L"&Dashboard", L"Dashboard", L"" },
     { L"&Lighting", L"Lighting", L"Keyboard and chassis lighting will appear here." },
     { L"&Cooling", L"Cooling", L"Fan monitoring, fan curves and thermal profiles will appear here." },
     { L"&Profiles", L"Profiles", L"Saved profiles and application-based switching will appear here." },
@@ -81,7 +90,7 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
         return false;
     }
 
-    CreateWindowExW(WS_EX_CONTROLPARENT, kClassName, L"AlienTools Unified - Monitor Only",
+    CreateWindowExW(WS_EX_CONTROLPARENT, kClassName, simulation_ ? L"AlienTools Unified - Monitor Only (simulated data)" : L"AlienTools Unified - Monitor Only",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
         nullptr, nullptr, instance, this);
     if (!window_) {
@@ -98,6 +107,7 @@ bool ShellWindow::Create(HINSTANCE instance, int showCommand) {
     ShowWindow(window_, showCommand);
     UpdateWindow(window_);
     Log::Info(std::format(L"Main window ready at {} DPI.", dpi_));
+    StartMonitoring();
     return true;
 }
 
@@ -119,6 +129,9 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     }
 
     switch (message) {
+    case kSnapshotMessage:
+        ShowSnapshot();
+        return 0;
     case WM_CREATE:
         dpi_ = GetDpiForWindow(window_);
         return CreateChildren() ? 0 : -1;
@@ -164,6 +177,10 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             OpenLogFolder();
             return 0;
         }
+        if (id == IDC_SETTINGS_EXPORT) {
+            ExportReport();
+            return 0;
+        }
         break;
     }
     case WM_ENDSESSION:
@@ -171,6 +188,7 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             Log::Info(L"Windows session is ending.");
         return 0;
     case WM_DESTROY:
+        monitor_.Stop();
         PostQuitMessage(0);
         return 0;
     case WM_NCDESTROY: {
@@ -185,10 +203,11 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
 
 bool ShellWindow::CreateChildren() {
     banner_ = std::make_unique<Canvas>(graphics_,
-        std::vector<TextLine>{
+        CanvasContent{ {
             { L"MONITOR ONLY", 22.0f, true },
-            { L"This application is not controlling your fans, power settings or lighting.", 14.0f, false },
-        },
+            { simulation_ ? L"SIMULATED DATA. These values do not come from this computer."
+                          : L"This application is not controlling your fans, power settings or lighting." },
+        } },
         BannerColors());
     if (!banner_->Create(window_))
         return false;
@@ -201,9 +220,9 @@ bool ShellWindow::CreateChildren() {
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_NAV_FIRST + i)), instance_, nullptr);
 
         std::vector<TextLine> lines{ { kPages[i].name, 24.0f, true }, { kPages[i].description, 14.0f, false } };
-        if (static_cast<Page>(i) != Page::Settings)
-            lines.push_back({ L"Not available yet. No hardware is being read.", 14.0f, false });
-        panels_[i] = std::make_unique<Canvas>(graphics_, std::move(lines), PanelColors());
+        if (static_cast<Page>(i) != Page::Settings && static_cast<Page>(i) != Page::Dashboard)
+            lines.push_back({ L"Not available yet.", 14.0f, false });
+        panels_[i] = std::make_unique<Canvas>(graphics_, CanvasContent{ std::move(lines) }, PanelColors());
         if (!navigation_[i] || !panels_[i]->Create(window_))
             return false;
     }
@@ -228,7 +247,15 @@ bool ShellWindow::CreateSettingsControls() {
         0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_OPENLOGS)), instance_, nullptr);
     if (openLogs_)
         EnableWindow(openLogs_, Log::IsOpen());
-    return logGroup_ && logStatus_ && openLogs_;
+
+    diagnosticsGroup_ = CreateWindowExW(WS_EX_TRANSPARENT, WC_BUTTONW, L"Hardware diagnostics", WS_CHILD | BS_GROUPBOX | WS_GROUP,
+        0, 0, 0, 0, window_, nullptr, instance_, nullptr);
+    report_ = CreateWindowExW(WS_EX_CLIENTEDGE, WC_EDITW, L"", WS_CHILD | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_REPORT)), instance_, nullptr);
+    exportReport_ = CreateWindowExW(0, WC_BUTTONW, L"&Export report...", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_EXPORT)), instance_, nullptr);
+    const auto controls = SettingsControls();
+    return std::all_of(controls.begin(), controls.end(), [](HWND control) { return control != nullptr; });
 }
 
 void ShellWindow::ApplyFont() {
@@ -240,7 +267,7 @@ void ShellWindow::ApplyFont() {
         return;
     for (const HWND control : navigation_)
         SetWindowFont(control, font, TRUE);
-    for (const HWND control : { logGroup_, logStatus_, openLogs_ })
+    for (const HWND control : SettingsControls())
         SetWindowFont(control, font, TRUE);
     if (font_)
         DeleteObject(font_);
@@ -279,6 +306,10 @@ void ShellWindow::Layout() {
     place(logGroup_, left, top, width, Scale(138));
     place(logStatus_, left + 2 * gap, top + Scale(26), width - 4 * gap, Scale(60));
     place(openLogs_, left + 2 * gap, top + Scale(94), Scale(140), Scale(30));
+    const int diagnostics = top + Scale(138) + gap, diagnosticsHeight = client.bottom - diagnostics - gap;
+    place(diagnosticsGroup_, left, diagnostics, width, diagnosticsHeight);
+    place(report_, left + 2 * gap, diagnostics + Scale(24), width - 4 * gap, diagnosticsHeight - Scale(24 + 46));
+    place(exportReport_, left + 2 * gap, diagnostics + diagnosticsHeight - Scale(40), Scale(140), Scale(30));
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
@@ -288,9 +319,77 @@ void ShellWindow::SelectPage(Page page) {
     CheckRadioButton(window_, IDC_NAV_FIRST, IDC_NAV_FIRST + kPageCount - 1, IDC_NAV_FIRST + selected);
     for (int i = 0; i < kPageCount; ++i)
         ShowWindow(panels_[i]->Window(), i == selected ? SW_SHOWNA : SW_HIDE);
-    for (const HWND control : { logGroup_, logStatus_, openLogs_ })
+    for (const HWND control : SettingsControls())
         ShowWindow(control, page == Page::Settings ? SW_SHOWNA : SW_HIDE);
+    if (page == Page::Settings)
+        ShowReport(monitor_.Latest());
     Log::Info(std::format(L"Page: {}.", kPages[selected].name));
+}
+
+void ShellWindow::StartMonitoring() {
+    const auto simulation = simulation_;
+    const auto createReader = [simulation]() -> std::unique_ptr<HardwareReader> {
+        if (simulation)
+            return CreateSimulatedReader(*simulation);
+#if ALIENUNIFIED_LIVE_HARDWARE
+        return CreateLiveReader();
+#else
+        return CreateDisabledReader();
+#endif
+    };
+    monitor_.Start(createReader, window_, kSnapshotMessage);
+    ShowSnapshot();
+}
+
+void ShellWindow::ShowSnapshot() {
+    const HardwareSnapshot snapshot = monitor_.Latest();
+    panels_[static_cast<int>(Page::Dashboard)]->SetContent(DashboardContent(snapshot));
+    if (page_ == Page::Settings)
+        ShowReport(snapshot);
+}
+
+// Replaces the text but keeps the reader's scroll position and selection.
+void ShellWindow::ShowReport(const HardwareSnapshot& snapshot) {
+    DWORD start = 0, end = 0;
+    SendMessageW(report_, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
+    const auto line = Edit_GetFirstVisibleLine(report_);
+    SetWindowRedraw(report_, FALSE);
+    SetWindowTextW(report_, BuildReport(snapshot).c_str());
+    Edit_SetSel(report_, start, end);
+    Edit_Scroll(report_, line - Edit_GetFirstVisibleLine(report_), 0);
+    SetWindowRedraw(report_, TRUE);
+    InvalidateRect(report_, nullptr, TRUE);
+}
+
+void ShellWindow::ExportReport() {
+    const std::wstring report = BuildReport(monitor_.Latest()); // As it was when the button was pressed.
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    const auto name = std::format(L"alien-unified-diagnostics-{:04}{:02}{:02}-{:02}{:02}{:02}.txt",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    std::wstring path(1024, L'\0');
+    name.copy(path.data(), name.size());
+
+    OPENFILENAMEW dialog{ sizeof(dialog) };
+    dialog.hwndOwner = window_;
+    dialog.lpstrFilter = L"Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0";
+    dialog.lpstrFile = path.data();
+    dialog.nMaxFile = static_cast<DWORD>(path.size());
+    dialog.lpstrTitle = L"Export diagnostic report";
+    dialog.lpstrDefExt = L"txt";
+    dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+    if (!GetSaveFileNameW(&dialog)) {
+        if (const DWORD error = CommDlgExtendedError())
+            Log::Error(std::format(L"The save dialog failed (0x{:X}).", error));
+        return;
+    }
+    if (const DWORD error = SaveReport(path.c_str(), report)) {
+        Log::Error(std::format(L"The diagnostic report could not be saved ({}).", error));
+        MessageBoxW(window_, std::format(L"The report could not be saved (error {}). Try another folder.", error).c_str(),
+            L"AlienTools Unified", MB_OK | MB_ICONERROR);
+        return;
+    }
+    Log::Info(L"Diagnostic report exported.");
 }
 
 void ShellWindow::Activate() {

@@ -2,13 +2,16 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 1, application shell.** It starts in Monitor Only mode and does not access hardware. The pages are placeholders.
+**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. Live hardware access is written but switched off until it is approved: default builds do not contain it. Lighting, Cooling and Profiles are placeholders.
+
+To see the Dashboard without hardware, start it with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
 ## Safety rules
 
 - Starting the application or opening the Dashboard must never change fans, CPU boost, power plans, thermal profiles or lighting.
 - Every hardware change needs an explicit user action. Getters and setters stay in separate components.
 - Automatic control may later persist across restarts once the user enables it. It must not be added before hardware validation, safe initialization, shutdown handling and recovery exist.
+- The Dashboard and Diagnostics get readings only through `HardwareReader`, which has no setters. See the [hardware safety audit](docs/hardware-safety-audit.md).
 - Check constructors before using an engine class. These write to hardware or system settings when created or started:
 
 | Upstream code | Side effect |
@@ -26,7 +29,15 @@ A single Windows application for Alienware lighting, cooling and profiles, built
 | `src/main.cpp` | Startup and message loop |
 | `src/SingleInstance.*` | One instance per Windows session; a second launch activates the first |
 | `src/ShellWindow.*` | Main window, navigation, status banner, settings form (standard Windows controls) |
-| `src/Canvas.*` | Direct2D/DirectWrite child window |
+| `src/Canvas.*` | Direct2D/DirectWrite child window: text and value tiles |
+| `src/HardwareReader.h` | Read-only hardware interface and the data it returns |
+| `src/LiveReader.cpp` | Reads real hardware through the AlienFan SDK |
+| `src/ReadOnlyWmi.*` | Filter that passes only known read operations to the firmware |
+| `src/RgbDetection.*` | Finds lighting controllers with the AlienRGB SDK, without its write functions |
+| `src/sdk/AlienFanSdk.cpp` | Compiles the AlienFan SDK by reference |
+| `src/SimulatedReader.cpp` | Made-up readings for testing |
+| `src/Monitor.*` | Polls the reader on its own thread |
+| `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
 
@@ -44,6 +55,19 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 ```
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
+
+Add `-p:LiveHardware=1` to include live hardware access. Do this only after approval, and to a separate output folder.
+
+## Tests
+
+Build these like the application, then run them from `x64\<Configuration>\tests`. They do not contact hardware.
+
+| Project | Checks |
+|---|---|
+| `tests/alien-unified` | Read-only filter, SDK setters, controller detection, failures, report, polling |
+| `tests/power-mode-blink` | Caps Lock fix in the upstream fan code |
+
+## Compiler version
 
 This project does not pin a compiler version, so it also builds in the IDE. The upstream projects do; see below.
 

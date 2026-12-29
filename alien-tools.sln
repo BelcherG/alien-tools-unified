@@ -87,6 +87,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "alien-unified", "alien-unif
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "power-mode-blink-test", "tests\power-mode-blink\power-mode-blink-test.vcxproj", "{3B5B2C0E-6A0B-4E52-9E0F-0B7D5C1A8E11}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "alien-unified-test", "tests\alien-unified\alien-unified-test.vcxproj", "{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug_V1|Win32 = Debug_V1|Win32
@@ -382,6 +384,18 @@ Global
 		{3B5B2C0E-6A0B-4E52-9E0F-0B7D5C1A8E11}.Release|Win32.ActiveCfg = Release|x64
 		{3B5B2C0E-6A0B-4E52-9E0F-0B7D5C1A8E11}.Release|x64.ActiveCfg = Release|x64
 		{3B5B2C0E-6A0B-4E52-9E0F-0B7D5C1A8E11}.Release|x64.Build.0 = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Debug_V1|Win32.ActiveCfg = Debug|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Debug_V1|x64.ActiveCfg = Debug|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Debug|Win32.ActiveCfg = Debug|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Debug|x64.ActiveCfg = Debug|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Debug|x64.Build.0 = Debug|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release x86|Win32.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release x86|x64.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release_V1|Win32.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release_V1|x64.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release|Win32.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release|x64.ActiveCfg = Release|x64
+		{A4C1D7F2-58E3-4B0B-8C1D-2F9E6A7B3C55}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

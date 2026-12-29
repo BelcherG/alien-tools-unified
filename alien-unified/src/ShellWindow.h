@@ -6,17 +6,19 @@
 #include <optional>
 
 #include "Canvas.h"
+#include "Monitor.h"
 
 enum class Page : int { Dashboard, Lighting, Cooling, Profiles, Settings, Count };
 inline constexpr int kPageCount = static_cast<int>(Page::Count);
 
 // Main window: status banner, navigation, and one panel per page.
-// It holds no hardware or engine objects.
+// It sees hardware only as snapshots from Monitor, which cannot change anything.
 class ShellWindow {
 public:
     static constexpr wchar_t kClassName[] = L"AlienToolsUnified.Shell";
 
-    ShellWindow() = default;
+    // simulation: show made-up readings instead of using the hardware.
+    explicit ShellWindow(std::optional<Simulation> simulation) : simulation_(simulation) {}
     ~ShellWindow();
     ShellWindow(const ShellWindow&) = delete;
     ShellWindow& operator=(const ShellWindow&) = delete;
@@ -30,6 +32,10 @@ private:
 
     bool CreateChildren();
     bool CreateSettingsControls();
+    void StartMonitoring();
+    void ShowSnapshot();
+    void ShowReport(const HardwareSnapshot& snapshot);
+    void ExportReport();
     void ApplyFont();
     void ApplyColors();
     void Layout();
@@ -53,4 +59,13 @@ private:
     HWND logGroup_ = nullptr;
     HWND logStatus_ = nullptr;
     HWND openLogs_ = nullptr;
+    HWND diagnosticsGroup_ = nullptr;
+    HWND report_ = nullptr;
+    HWND exportReport_ = nullptr;
+    std::array<HWND, 6> SettingsControls() const {
+        return { logGroup_, logStatus_, openLogs_, diagnosticsGroup_, report_, exportReport_ };
+    }
+
+    std::optional<Simulation> simulation_;
+    Monitor monitor_;
 };

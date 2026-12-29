@@ -1,0 +1,108 @@
+# Hardware safety audit: read-only monitoring
+
+Scope: every path from AlienTools Unified to the hardware in Phase 2, on an Alienware m16 R1 AMD. Based on source review, tests with fake firmware and fake USB devices, and inspection of the built files. **No real hardware has been contacted yet.**
+
+## Result
+
+- Six firmware read operations are safe to propose for live use. Everything else is refused by a filter in the application.
+- Lighting controllers can be identified without sending any HID report.
+- `MonHelper`, `EventHandler`, `FXHelper`, `ConfigHandler` and `ConfigFan` are not used.
+- What the BIOS does internally during a read cannot be proven from source. See "Remaining risk".
+
+## Constructors and initialization
+
+| Code | What it does | Used |
+|---|---|---|
+| `AlienFan_SDK::Control` constructor | Connects to WMI. Calls no firmware method. Requests process-wide COM security without authentication | Yes. The application sets normal COM security first, so that request is ignored |
+| `Control::Probe(false)` | Lists fans, sensors and modes. Also calls `TccControl` operations 1 and 2 (getters) | Yes, through the filter, which refuses `TccControl` |
+| `AlienRGB_SDK::Functions` constructor | Nothing | Yes |
+| `Functions::AlienFXProbeDevice` | Opens a device for reading and writing, reads its IDs, report sizes and names, sets a timeout | Yes, changed at compile time to open without read or write access and set no timeout |
+| `Functions::Reset`, status queries, all color calls | Send HID reports. For API v2, v3 and v5 even the status query sends one | No. The sending functions are removed at compile time |
+| `Mappings::AlienFXEnumDevices` | Opens every HID device on the computer | No. Only vendors 187C and 0D62 are opened |
+| `Mappings::LoadMappings`, `SaveMappings` | Create or rewrite registry keys | No |
+| `MonHelper` constructor | Applies power mode, TCC and XMP; starts fan control | No |
+| `EventHandler` constructor | Applies the active profile: lighting, fans, CPU boost, refresh rate | No |
+| `ConfigHandler`, `ConfigFan` constructors | Create registry keys | No |
+
+## Firmware operations (WMI class `AWCCWmiMethodFunction`)
+
+### Allowed
+
+| Method | Operation | Purpose | When |
+|---|---|---|---|
+| `Thermal_Information` | 0x02 | System description | Once |
+| `Thermal_Information` | 0x03 | List fan, sensor and mode IDs | Once, at most 64 entries |
+| `GetFanSensors` | 0x02 | Sensor paired with a fan | Once per fan |
+| `Thermal_Information` | 0x04 | Temperature | Every poll, per sensor |
+| `Thermal_Information` | 0x05 | Fan RPM | Every poll, per fan |
+| `Thermal_Information` | 0x0B | Current thermal mode | Every poll |
+
+The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) independently describes all six as reads. The [kernel driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/dell/alienware-wmi-wmax.c) uses this interface for temperatures, fans and thermal modes, and lists "Alienware m16 R1 AMD" by name.
+
+### Refused
+
+| Method | Operation | Reason |
+|---|---|---|
+| `Thermal_Control` | all | Sets thermal mode (0x01) and fan boost (0x02) |
+| `GameShiftStatus` | all | 0x01 toggles G-Mode. 0x02 only reads, but is not needed |
+| `TccControl` | all | 0x04 sets the CPU temperature limit. The getters are not needed, and the kernel documentation does not describe this method |
+| `MemoryOCControl` | all | 0x03 sets the memory profile. The getter is not needed; the kernel documentation calls the method "very intricate" and undeciphered |
+| `Set24BitsLEDColor`, `LEDBrightness` | all | Set lighting |
+| `GetThermalInfo2`, `SetThermalControl2` | all | Desktop interface |
+| `Thermal_Information` | all others | Not needed, or documented as unknown (0x01, 0x07) |
+
+## Safeguards
+
+1. **Interface.** The window receives plain data (`HardwareSnapshot`). `HardwareReader` has only `Connect` and `Poll`. The SDK object is private to `LiveReader.cpp`.
+2. **Firmware filter.** `ReadOnlyWmi` sits between the SDK and WMI. It passes the six operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
+3. **HID.** `RgbDetection.cpp` compiles the SDK with every sending function and registry write replaced by a function that fails.
+4. **Build switch.** Hardware code is compiled in only with `-p:LiveHardware=1`. A default build does not contain it.
+5. **Failure handling.** Failed or implausible readings show as `--`, never as old values. After three failed polls in a row, polling slows from 2 to 30 seconds.
+
+## Evidence
+
+`tests/alien-unified` runs the real SDK and the real application code with fakes that record every call:
+
+- Of 3,072 method and operation pairs, exactly the six are allowed.
+- All eight SDK setter calls, and the ACPI lighting setters, fail without reaching the firmware.
+- In a full connect and poll, and in 1,000 failed polls, the firmware receives only allowed operations.
+- Only the two vendors' devices are opened, without read or write access, and all are closed.
+
+Imports of a build with live access: no HID report function, `DeviceIoControl`, registry write, power setting or service function.
+
+## SDK defects worked around
+
+Not changed upstream. The filter prevents each one:
+
+- `Probe` uses an uninitialized pointer if the WMI class has no instance.
+- `Probe` releases an object twice if the class has no thermal method.
+- `Probe` lists resources without a limit, so faulty firmware could make it run forever.
+
+## Remaining risk
+
+- **BIOS behavior.** Each read runs vendor code in the BIOS. The kernel documentation reports a firmware bug where reading a different, unused function (GPIO status) changes it. No such report is known here for the six reads, but only a live test can show how this BIOS behaves.
+- **Administrator rights.** Windows is expected to require them for temperatures and fans.
+- **Sensor meaning.** Sensors 0x01 (CPU) and 0x06 (GPU) come from the SDK and the kernel driver. This laptop may list more fans or sensors.
+- **Slow calls.** A read may take long enough to cause brief stutter. This is unmeasured.
+
+## Proposed live test
+
+Needs approval first. `alienrgb-gui` and Alienware Command Center must not be running.
+
+**Before**
+
+1. Record the active power plan, CPU boost setting and AlienTools registry keys. Note the lighting and fan noise.
+2. Build with `-p:LiveHardware=1` to a separate folder. Check its imports again.
+
+**Stage A: standard user, about 1 minute.** Start the application normally. Expected: both RGB controllers are detected. Temperatures and fans probably report that administrator rights are needed. Lighting must not change.
+
+**Stage B: administrator, about 2 minutes.** Start it as administrator and export the report. Pass criteria:
+
+- Temperatures and fan speeds are plausible and change over time.
+- The thermal mode is the same in the first and last reading.
+- The only refused calls are `TccControl` 0x01 and 0x02.
+- Everything recorded before the test is unchanged. Lighting and fan behavior are unchanged.
+
+**Stage C: administrator, about 30 minutes.** Leave it running through light and heavy use and one sleep and wake cycle. Compare readings with another monitor if one is already installed. Watch for stutter.
+
+**Stop at once** if the lighting, fan behavior or thermal mode changes, if another call is refused, or if the computer stutters or freezes. Close the application; it has no settings to undo. If something still looks wrong, restart the computer.

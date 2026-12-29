@@ -15,6 +15,7 @@ constexpr wchar_t kCanvasClass[] = L"AlienToolsUnified.Canvas";
 constexpr float kMarginX = 20.0f;
 constexpr float kMarginY = 12.0f;
 constexpr float kLineGap = 6.0f;
+constexpr float kTileGap = 10.0f, kTileMinWidth = 160.0f, kTileHeight = 76.0f;
 
 D2D1_COLOR_F ToD2D(COLORREF color) {
     return D2D1::ColorF(GetRValue(color) / 255.0f, GetGValue(color) / 255.0f, GetBValue(color) / 255.0f);
@@ -30,8 +31,8 @@ HRESULT GraphicsFactories::Create() {
         reinterpret_cast<IUnknown**>(dwrite.ReleaseAndGetAddressOf()));
 }
 
-Canvas::Canvas(const GraphicsFactories& factories, std::vector<TextLine> lines, Colors colors)
-    : factories_(factories), lines_(std::move(lines)), colors_(colors) {}
+Canvas::Canvas(const GraphicsFactories& factories, CanvasContent content, Colors colors)
+    : factories_(factories), content_(std::move(content)), colors_(colors) {}
 
 bool Canvas::RegisterWindowClass(HINSTANCE instance) {
     WNDCLASSEXW wc{ sizeof(wc) };
@@ -55,13 +56,25 @@ void Canvas::SetColors(Colors colors) {
     InvalidateRect(window_, nullptr, FALSE);
 }
 
+void Canvas::SetContent(CanvasContent content) {
+    const std::wstring before = PlainText();
+    content_ = std::move(content);
+    const std::wstring after = PlainText();
+    if (after == before)
+        return;
+    SetWindowTextW(window_, after.c_str());
+    InvalidateRect(window_, nullptr, FALSE);
+}
+
 std::wstring Canvas::PlainText() const {
     std::wstring text;
-    for (const auto& line : lines_) {
-        if (!text.empty())
-            text += L"\r\n";
-        text += line.text;
-    }
+    const auto add = [&](const std::wstring& line) { text += (text.empty() ? L"" : L"\r\n") + line; };
+    for (const auto& line : content_.lines)
+        add(line.text);
+    for (const auto& tile : content_.tiles)
+        add(tile.label + L": " + tile.value);
+    for (const auto& line : content_.details)
+        add(line.text);
     return text;
 }
 
@@ -113,6 +126,24 @@ HRESULT Canvas::EnsureTarget() {
         target_.ReleaseAndGetAddressOf());
 }
 
+HRESULT Canvas::DrawTextIn(const std::wstring& text, float size, bool bold, D2D1_RECT_F area, ID2D1Brush* brush, float& height) {
+    ComPtr<IDWriteTextFormat> format;
+    ComPtr<IDWriteTextLayout> layout;
+    DWRITE_TEXT_METRICS metrics{};
+    HRESULT result = factories_.dwrite->CreateTextFormat(L"Segoe UI", nullptr,
+        bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &format);
+    if (SUCCEEDED(result))
+        result = factories_.dwrite->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format.Get(),
+            max(area.right - area.left, 1.0f), max(area.bottom - area.top, 1.0f), &layout);
+    if (SUCCEEDED(result))
+        result = layout->GetMetrics(&metrics);
+    if (SUCCEEDED(result))
+        target_->DrawTextLayout(D2D1::Point2F(area.left, area.top), layout.Get(), brush);
+    height = metrics.height;
+    return result;
+}
+
 HRESULT Canvas::Draw() {
     HRESULT result = EnsureTarget();
     if (FAILED(result))
@@ -126,25 +157,38 @@ HRESULT Canvas::Draw() {
     target_->BeginDraw();
     target_->Clear(ToD2D(colors_.background));
     const D2D1_SIZE_F size = target_->GetSize();
-    const float width = max(size.width - 2 * kMarginX, 1.0f);
+    const float right = max(size.width - kMarginX, kMarginX + 1.0f);
     float y = kMarginY;
-    for (const auto& line : lines_) {
-        ComPtr<IDWriteTextFormat> format;
-        ComPtr<IDWriteTextLayout> layout;
-        DWRITE_TEXT_METRICS metrics{};
-        result = factories_.dwrite->CreateTextFormat(L"Segoe UI", nullptr,
-            line.bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, line.size, L"", &format);
-        if (SUCCEEDED(result))
-            result = factories_.dwrite->CreateTextLayout(line.text.c_str(), static_cast<UINT32>(line.text.size()),
-                format.Get(), width, size.height, &layout);
-        if (SUCCEEDED(result))
-            result = layout->GetMetrics(&metrics);
-        if (FAILED(result))
-            break;
-        target_->DrawTextLayout(D2D1::Point2F(kMarginX, y), layout.Get(), brush.Get());
-        y += metrics.height + kLineGap;
+    const auto drawLines = [&](const std::vector<TextLine>& lines) {
+        for (const auto& line : lines) {
+            float height = 0;
+            if (SUCCEEDED(result))
+                result = DrawTextIn(line.text, line.size, line.bold, { kMarginX, y, right, size.height }, brush.Get(), height);
+            y += height + kLineGap;
+        }
+    };
+
+    drawLines(content_.lines);
+    if (const int count = static_cast<int>(content_.tiles.size())) {
+        const float width = right - kMarginX;
+        const int columns = min(count, max(1, static_cast<int>((width + kTileGap) / (kTileMinWidth + kTileGap))));
+        const float tileWidth = (width - kTileGap * (columns - 1)) / columns;
+        y += kLineGap;
+        for (int i = 0; i < count; ++i) {
+            const auto& tile = content_.tiles[i];
+            const float left = kMarginX + (i % columns) * (tileWidth + kTileGap);
+            const float top = y + (i / columns) * (kTileHeight + kTileGap);
+            const D2D1_RECT_F box{ left, top, left + tileWidth, top + kTileHeight };
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(box, 4.0f, 4.0f), brush.Get());
+            float height = 0;
+            if (SUCCEEDED(result))
+                result = DrawTextIn(tile.label, 13.0f, false, { left + 12, top + 9, box.right - 6, box.bottom }, brush.Get(), height);
+            if (SUCCEEDED(result))
+                result = DrawTextIn(tile.value, 26.0f, true, { left + 12, top + 30, box.right - 6, box.bottom }, brush.Get(), height);
+        }
+        y += ((count + columns - 1) / columns) * (kTileHeight + kTileGap) + kLineGap;
     }
+    drawLines(content_.details);
     const HRESULT ended = target_->EndDraw();
     return FAILED(ended) ? ended : result;
 }
