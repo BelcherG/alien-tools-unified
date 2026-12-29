@@ -43,7 +43,6 @@ private:
     bool CreateSettingsControls();
     bool CreateLightingPage();
     bool CreateCoolingPage();
-    void RestartAsAdministrator();
     void ShowModeOnLights();
     void ReleaseLights();
     void UpdatePowerSource();

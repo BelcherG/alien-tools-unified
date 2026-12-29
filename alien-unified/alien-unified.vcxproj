@@ -54,6 +54,8 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
+      <!-- Temperatures, fans and thermal modes need it. -->
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>

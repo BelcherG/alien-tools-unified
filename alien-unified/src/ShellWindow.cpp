@@ -441,13 +441,12 @@ bool ShellWindow::CreateLightingPage() {
 
 bool ShellWindow::CreateCoolingPage() {
     CoolingPage::Actions actions;
-    actions.blocked = actions.resumeBlocked = [] { return std::wstring(); };
+    actions.blocked = [] { return std::wstring(); };
     actions.controlChanged = [this] {
         lighting_->SaveCooling(cooling_->ControlActive()); // Not called when the application closes.
         ShowControlStatus();
         UpdatePerformanceKey();
     };
-    actions.restartAsAdministrator = [this] { RestartAsAdministrator(); };
     actions.modeLightsChanged = [this] {
         if (const bool on = cooling_->ShowModeOnLights(); lighting_->ModeLights() != on) {
             lighting_->SetModeLights(on);
@@ -462,9 +461,6 @@ bool ShellWindow::CreateCoolingPage() {
 #if ALIENUNIFIED_LIVE_COOLING
         actions.create = [] { return CreateLiveThermal(); };
         actions.blocked = [] { return OtherProgram({ L"alienrgb-gui.exe", L"alienfan-gui.exe", L"AWCC.exe" }, L"cooling"); };
-        actions.resumeBlocked = [blocked = actions.blocked] {
-            return IsUserAnAdmin() ? blocked() : std::wstring(L"Cooling control needs administrator rights. It turns on by itself after restarting as administrator.");
-        };
 #endif
     }
     if (const auto& logs = Log::Directory(); !logs.empty() && !simulation_)
@@ -529,28 +525,6 @@ void ShellWindow::ReleaseLights() {
     if (std::exchange(resumeLighting_, false))
         lighting_->Resume();
     lighting_->Hold(false);
-}
-
-void ShellWindow::RestartAsAdministrator() {
-    if (simulation_) {
-        MessageBoxW(window_, L"With simulated data, the application is not restarted.", L"AlienTools Unified", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    std::wstring path(32768, L'\0');
-    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
-    const std::wstring arguments = std::format(L"--wait-for={}", GetCurrentProcessId()); // Only one copy may run.
-    SHELLEXECUTEINFOW info{ sizeof(info) };
-    info.hwnd = window_;
-    info.lpVerb = L"runas"; // Windows asks the user.
-    info.lpFile = path.c_str();
-    info.lpParameters = arguments.c_str();
-    info.nShow = SW_SHOWNORMAL;
-    if (ShellExecuteExW(&info)) {
-        Log::Info(L"Restarting as administrator.");
-        PostMessageW(window_, WM_CLOSE, 0, 0);
-    } else {
-        Log::Warning(std::format(L"Not restarted as administrator ({}).", GetLastError()));
-    }
 }
 
 // The banner and title always say what the application controls.
@@ -660,15 +634,15 @@ void ShellWindow::ShowStartup() {
     SetWindowTextW(startupNote_, (state.on && !state.copyExists ? L"The copy that Windows should start is missing. Press Update installed copy."
         : outdated ? L"Windows starts the copy in " + folder + L". It is a different version from this one."
         : state.on ? L"When you sign in, Windows starts the copy in " + folder + L", with only its icon showing."
-        : state.installed ? std::wstring(L"Off. Windows asks for permission when you turn it on.")
+        : state.installed ? std::wstring(L"Off. Turn it on to skip the permission prompt when you sign in.")
         : state.copyExists ? L"Off. The copy in " + folder + L" is still there, because it was in use. You can delete it."
-        : L"Off. Turning it on puts a copy in " + folder + L", where other programs cannot change it. Windows asks for permission.").c_str());
+        : L"Off. Turning it on puts a copy in " + folder + L", where other programs cannot change it.").c_str());
 }
 
 void ShellWindow::ChangeStartup(bool on) {
     if (simulation_) {
         startupState_ = { on, on, on, false };
-    } else if (const auto error = Startup::Change(window_, on); !error.empty()) {
+    } else if (const auto error = Startup::Change(on); !error.empty()) {
         MessageBoxW(window_, error.c_str(), L"AlienTools Unified", MB_OK | MB_ICONWARNING);
     }
     ShowStartup();

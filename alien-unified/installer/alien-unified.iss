@@ -50,8 +50,8 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignor
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 
 [Run]
-; As administrator, because temperatures and thermal modes need it.
-Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} as administrator"; Flags: postinstall nowait skipifsilent runascurrentuser
+; Without this flag, Windows would start it as an ordinary user, which fails because it requires administrator rights.
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: postinstall nowait skipifsilent runascurrentuser
 
 [Code]
 const

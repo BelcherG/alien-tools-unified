@@ -8,7 +8,7 @@
 
 namespace CommandLine {
 
-// What follows prefix in the first argument that starts with it: Value(L"--wait-for=").
+// What follows prefix in the first argument that starts with it: Value(L"--startup=").
 inline std::optional<std::wstring> Value(std::wstring_view prefix) {
     std::optional<std::wstring> result;
     int count = 0;

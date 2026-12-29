@@ -26,6 +26,5 @@ void ApplyToWindow(HWND top); // The main window with everything in it. Again af
 bool Handle(HWND window, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
 void RoundBox(HDC dc, const RECT& area, COLORREF fill, COLORREF border, float radius, float width = 1.0f);
-void ShowShield(HWND button); // The button asks for administrator rights.
 
 } // namespace Theme

@@ -34,17 +34,6 @@ std::optional<Simulation> SimulationFromCommandLine() {
         : Simulation::Normal;
 }
 
-// "Restart as administrator" starts this copy with --wait-for=<process ID>, so the old copy can close first.
-void WaitForPreviousCopy() {
-    const auto id = CommandLine::Value(L"--wait-for=");
-    if (!id)
-        return;
-    if (const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, wcstoul(id->c_str(), nullptr, 10))) {
-        WaitForSingleObject(process, 15000);
-        CloseHandle(process);
-    }
-}
-
 // --no-restore starts without applying the last lighting; the saved settings stay. --tray starts without showing the window.
 int Run(HINSTANCE instance, int showCommand, bool tray) {
     const INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES };
@@ -75,13 +64,12 @@ int Run(HINSTANCE instance, int showCommand, bool tray) {
 } // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int showCommand) {
-    if (CommandLine::Value(L"--startup=")) { // Started by the Settings page, as administrator, only for this.
+    if (CommandLine::Value(L"--startup=")) { // Started by the installer, only for this.
         Log::Open(false);
         const int result = Startup::RunHelper().value_or(1);
         Log::Close();
         return result;
     }
-    WaitForPreviousCopy();
     const bool tray = CommandLine::Has(L"--tray");
     const SingleInstance guard;
     Log::Open(guard.IsPrimary());

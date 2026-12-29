@@ -19,9 +19,7 @@ public:
     struct Actions {
         std::function<std::unique_ptr<ThermalController>()> create; // Empty if this build cannot change the mode.
         std::function<std::wstring()> blocked;                      // Why control cannot start now, or an empty string.
-        std::function<std::wstring()> resumeBlocked;                // The same, for turning it on at startup.
         std::function<void()> controlChanged;                       // Cooling control went on or off.
-        std::function<void()> restartAsAdministrator;
         std::wstring powerFile;                  // Where the measured power is kept; empty if it is not.
         std::function<void()> modeLightsChanged; // The user turned the mode lights on or off.
     };

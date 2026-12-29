@@ -49,7 +49,7 @@ std::wstring StatusText(MonitorStatus status) {
     case MonitorStatus::Connecting: return L"Connecting...";
     case MonitorStatus::Monitoring: return L"Monitoring.";
     case MonitorStatus::ReadErrors: return L"Not receiving readings. Trying again automatically.";
-    case MonitorStatus::NeedsAdministrator: return L"Temperatures and fans need administrator rights. Close this app, then run it as administrator.";
+    case MonitorStatus::NeedsAdministrator: return L"Windows refused access to temperatures and fans.";
     case MonitorStatus::Unsupported: return L"This computer has no supported Alienware sensor interface.";
     default: return L"Monitoring could not start. See Diagnostics on the Settings page.";
     }

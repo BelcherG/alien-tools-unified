@@ -4,9 +4,9 @@ A single Windows application for Alienware lighting and cooling, built on the Al
 
 **Status: Phase 4, cooling (thermal modes; the firmware runs the fans).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
-Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page.
+Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). The application always runs as administrator, because temperatures, fan speeds and thermal modes need it. Windows asks for permission each time you open it, but not when it starts with Windows (see below).
 
-The Cooling page shows the thermal mode and readings. Press **Enable cooling control** to change the mode. The application remembers that control was on and turns it on again at the next start, if it runs as administrator. It does not change the mode at startup, except to Cool on battery. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
+The Cooling page shows the thermal mode and readings. Press **Enable cooling control** to change the mode. The application remembers that control was on and turns it on again at the next start. It does not change the mode at startup, except to Cool on battery. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button:
 
 | Mode | Power button |
 |---|---|
@@ -48,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File alien-unified\installer\build-installer
 
 Closing the window leaves the application running, with an icon in the notification area. Its menu opens the window, changes the thermal mode while cooling control is on, and exits. While the window is hidden, readings are taken every 10 seconds instead of every 2.
 
-**Start with Windows, as administrator** on the Settings page is off until you turn it on. Windows then asks for permission once, and the application:
+**Start with Windows, as administrator** on the Settings page is off until you turn it on. The application then:
 
 1. Copies itself to `C:\Program Files\AlienTools Unified`.
 2. Adds a scheduled task, "AlienTools Unified", that starts this copy with `--tray` when you sign in.

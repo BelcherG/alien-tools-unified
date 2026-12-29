@@ -21,12 +21,11 @@ State Read();
 bool Installed();
 std::wstring CopyFolder(); // Empty if Windows does not say where Program Files is.
 
-// Turns it on or off, or updates the copy if it is already on. Windows asks for permission if this program does not run
-// as administrator. Returns why it failed, or an empty string.
-std::wstring Change(HWND owner, bool on);
+// Turns it on or off, or updates the copy if it is already on. Returns why it failed, or an
+// empty string.
+std::wstring Change(bool on);
 
-// Change starts this program as administrator with --startup=on or off. The installer does too, without --user.
-// Returns the exit code if this is that program.
+// The installer starts this program with --startup=on or off. Returns the exit code if this is that program.
 std::optional<int> RunHelper();
 
 std::wstring TaskXml(const std::wstring& userSid, const std::wstring& program);

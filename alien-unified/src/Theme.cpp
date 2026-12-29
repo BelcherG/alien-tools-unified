@@ -24,7 +24,6 @@ namespace {
 constexpr COLORREF kBack = RGB(11, 15, 26), kText = RGB(233, 238, 248), kMuted = RGB(160, 171, 192), kField = RGB(27, 35, 54),
                    kBorder = RGB(82, 97, 132), kAccent = RGB(94, 234, 190), kButton = RGB(36, 46, 70), kButtonHot = RGB(50, 63, 95),
                    kButtonPressed = RGB(24, 31, 48), kSelected = RGB(22, 66, 74), kDisabledText = RGB(104, 114, 136), kDisabled = RGB(22, 28, 43);
-constexpr wchar_t kShieldProperty[] = L"AlienToolsUnified.Shield";
 
 bool g_dark = false;
 ComPtr<ID2D1Factory> g_factory;
@@ -125,15 +124,6 @@ LRESULT DrawButton(const NMCUSTOMDRAW& draw) {
     InflateRect(&area, -Scale(button, 6), 0);
     if (page)
         area.left += Scale(button, 14);
-    if (GetPropW(button, kShieldProperty)) {
-        const int size = Scale(button, 16);
-        HICON shield = nullptr;
-        if (SUCCEEDED(LoadIconWithScaleDown(nullptr, IDI_SHIELD, size, size, &shield))) {
-            DrawIconEx(draw.hdc, area.left + Scale(button, 4), (area.bottom - size) / 2, shield, size, size, 0, nullptr, DI_NORMAL);
-            DestroyIcon(shield);
-        }
-        area.left += size + Scale(button, 6);
-    }
     DrawLabel(draw.hdc, button, area, text, page ? DT_LEFT : DT_CENTER, showPrefix);
     return CDRF_SKIPDEFAULT;
 }
@@ -424,11 +414,6 @@ void RoundBox(HDC dc, const RECT& area, COLORREF fill, COLORREF border, float ra
         brush->SetColor(ToD2D(border));
         target->DrawRoundedRectangle(shape, brush, width);
     });
-}
-
-void ShowShield(HWND button) {
-    SendMessageW(button, BCM_SETSHIELD, 0, TRUE);
-    SetPropW(button, kShieldProperty, reinterpret_cast<HANDLE>(1));
 }
 
 } // namespace Theme

@@ -2,7 +2,6 @@
 
 #include <comdef.h>
 #include <sddl.h>
-#include <shellapi.h>
 #include <shlobj.h>
 #include <taskschd.h>
 #include <wtsapi32.h>
@@ -27,7 +26,6 @@ namespace Startup {
 namespace {
 
 constexpr wchar_t kTaskName[] = L"AlienTools Unified";
-constexpr DWORD kHelperWaitMs = 30000;
 
 struct ComScope {
     HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -85,7 +83,7 @@ std::wstring UserSid() {
     return result;
 }
 
-// The user who is signed in. The installer can run as another administrator.
+// The user who is signed in. On a standard account, this program and the installer run as another user, an administrator.
 std::wstring SessionUserSid() {
     const auto query = [](WTS_INFO_CLASS what) {
         LPWSTR text = nullptr;
@@ -245,34 +243,8 @@ State Read() {
     return state;
 }
 
-std::wstring Change(HWND owner, bool on) {
-    HRESULT hr = S_OK;
-    if (IsUserAnAdmin()) {
-        hr = Apply(on, UserSid());
-    } else {
-        const auto program = ThisProgram(), arguments = std::format(L"--startup={} --user={}", on ? L"on" : L"off", UserSid());
-        SHELLEXECUTEINFOW info{ sizeof(info) };
-        info.fMask = SEE_MASK_NOCLOSEPROCESS;
-        info.hwnd = owner;
-        info.lpVerb = L"runas"; // Windows asks the user.
-        info.lpFile = program.c_str();
-        info.lpParameters = arguments.c_str();
-        info.nShow = SW_HIDE;
-        if (!ShellExecuteExW(&info)) {
-            hr = LastError();
-            Log::Warning(std::format(L"Start with Windows: not started as administrator (0x{:08X}).", static_cast<unsigned>(hr)));
-            if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED))
-                return L"Windows did not get permission, so nothing was changed.";
-        } else if (info.hProcess) {
-            DWORD code = static_cast<DWORD>(E_FAIL);
-            if (WaitForSingleObject(info.hProcess, kHelperWaitMs) == WAIT_OBJECT_0)
-                GetExitCodeProcess(info.hProcess, &code);
-            else
-                code = static_cast<DWORD>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
-            CloseHandle(info.hProcess);
-            hr = static_cast<HRESULT>(code);
-        }
-    }
+std::wstring Change(bool on) {
+    const HRESULT hr = Apply(on, SessionUserSid());
     if (SUCCEEDED(hr))
         return {};
     if (hr == HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION) || hr == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED))
@@ -286,7 +258,7 @@ std::optional<int> RunHelper() {
         return std::nullopt;
     if (*action != L"on" && *action != L"off")
         return E_INVALIDARG;
-    return Apply(*action == L"on", CommandLine::Value(L"--user=").value_or(SessionUserSid()));
+    return Apply(*action == L"on", SessionUserSid());
 }
 
 } // namespace Startup

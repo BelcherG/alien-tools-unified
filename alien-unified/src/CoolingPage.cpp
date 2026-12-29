@@ -75,7 +75,6 @@ LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         switch (LOWORD(wParam)) {
         case IDC_COOLING_ENABLE: ToggleControl(); return 0;
         case IDC_COOLING_APPLY: Apply(); return 0;
-        case IDC_COOLING_ADMIN: actions_.restartAsAdministrator(); return 0;
         case IDC_COOLING_LIGHTS:
             Log::Info(ShowModeOnLights() ? L"Lights show the thermal mode: on." : L"Lights show the thermal mode: off.");
             Update();
@@ -109,8 +108,7 @@ bool CoolingPage::CreateControls() {
         && add(WC_BUTTONW, L"Show the mode as the color of the po&wer button", checkbox, IDC_COOLING_LIGHTS)
         && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_LIGHTSNOTE)
         && add(WC_LISTVIEWW, L"Power by thermal mode", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_NOSORTHEADER, IDC_COOLING_POWER)
-        && add(WC_STATICW, kPowerNote, SS_LEFT | SS_NOPREFIX, IDC_COOLING_POWERNOTE)
-        && add(WC_BUTTONW, L"&Restart as administrator", button, IDC_COOLING_ADMIN)))
+        && add(WC_STATICW, kPowerNote, SS_LEFT | SS_NOPREFIX, IDC_COOLING_POWERNOTE)))
         return false;
     ListView_SetExtendedListViewStyle(Item(IDC_COOLING_POWER), LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     const wchar_t* titles[] = { L"Thermal mode", L"CPU, highest", L"GPU, highest", L"GPU limit" };
@@ -120,7 +118,6 @@ bool CoolingPage::CreateControls() {
         column.iSubItem = i;
         ListView_InsertColumn(Item(IDC_COOLING_POWER), i, &column);
     }
-    Theme::ShowShield(Item(IDC_COOLING_ADMIN));
     Update();
     return true;
 }
@@ -132,7 +129,7 @@ void CoolingPage::SetFont(HFONT font) {
 }
 
 void CoolingPage::Layout() {
-    if (!Item(IDC_COOLING_ADMIN))
+    if (!Item(IDC_COOLING_POWERNOTE))
         return;
     RECT client{};
     GetClientRect(window_, &client);
@@ -159,7 +156,6 @@ void CoolingPage::Layout() {
     y += scale(26);
     place(IDC_COOLING_LIGHTSNOTE, scale(18), y, width - scale(18), scale(36));
     y += scale(36) + gap;
-    place(IDC_COOLING_ADMIN, 0, y, scale(210), row); // Shown instead of the list.
     const int note = scale(36), list = static_cast<int>(client.bottom) - y - note - 2 * gap;
     place(IDC_COOLING_POWER, 0, y, (std::min)(width, scale(520)), (std::min)(list, scale(142)));
     place(IDC_COOLING_POWERNOTE, 0, y + (std::min)(list, scale(142)) + gap, width, note);
@@ -215,7 +211,7 @@ void CoolingPage::SetSnapshot(const HardwareSnapshot& snapshot) {
 }
 
 void CoolingPage::Update() {
-    if (!Item(IDC_COOLING_ADMIN))
+    if (!Item(IDC_COOLING_POWERNOTE))
         return;
     const auto setText = [&](int id, const std::wstring& text) { // Avoids flicker and repeated screen reader events.
         wchar_t old[512]{};
@@ -266,11 +262,6 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
         + L"Works while lighting control is on; turning this on enables it.");
-    const bool needsAdministrator = snapshot_.status == MonitorStatus::NeedsAdministrator;
-    EnableWindow(Item(IDC_COOLING_ADMIN), needsAdministrator);
-    ShowWindow(Item(IDC_COOLING_ADMIN), needsAdministrator ? SW_SHOWNA : SW_HIDE);
-    for (const int id : { IDC_COOLING_POWER, IDC_COOLING_POWERNOTE })
-        ShowWindow(Item(id), needsAdministrator ? SW_HIDE : SW_SHOWNA);
     UpdatePower();
 }
 
@@ -328,7 +319,7 @@ void CoolingPage::StartControl() {
 void CoolingPage::Resume() {
     if (!actions_.create)
         return;
-    if (auto reason = actions_.resumeBlocked(); !reason.empty()) {
+    if (auto reason = actions_.blocked(); !reason.empty()) {
         Log::Warning(L"Cooling control was not turned on again: " + reason);
         lastOutcome_ = std::move(reason);
         Update();
