@@ -67,6 +67,11 @@ void ForgetLights(LightingState& state, LightDevice device, const std::vector<BY
     }
 }
 
+void LogColor(LightColor color, size_t lights, LightDevice device, bool ok) {
+    Log::Info(std::format(L"Lighting: color #{:02X}{:02X}{:02X} for {} {} lights: {}.", color.r, color.g, color.b, lights,
+        DeviceName(device), ok ? L"sent" : L"failed"));
+}
+
 void Execute(const LightingCommand& command, LightingController& controller, LightingState& state) {
     std::wstring errors;
     int changed = 0;
@@ -83,8 +88,16 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
         for (const auto& [owner, id] : command.lights)
             if (owner == device)
                 ids.push_back(id);
+        const auto powerButton = device == LightDevice::Chassis && !ids.empty() ? command.powerButton : std::nullopt;
+        const auto notePowerButton = [&](bool ok) {
+            if (!powerButton)
+                return;
+            LogColor(*powerButton, 1, device, ok);
+            if (ok)
+                state.colors[{ device, kPowerButtonLight }] = *powerButton;
+        };
         if (command.effect && !ids.empty()) {
-            const bool ok = controller.SetEffect(device, ids, *command.effect);
+            const bool ok = controller.SetEffect(device, ids, *command.effect, powerButton);
             Log::Info(std::format(L"Lighting: effect {} (speed {}) for {}: {}.", EffectName(command.effect->type), command.effect->speed,
                 DeviceName(device), ok ? L"sent" : L"failed"));
             if (ok) {
@@ -95,18 +108,19 @@ void Execute(const LightingCommand& command, LightingController& controller, Lig
                     for (const BYTE id : ids)
                         state.zoneEffects[id] = *command.effect;
             }
+            notePowerButton(ok);
             note(device, ok);
         }
         if (command.color) {
             if (!ids.empty()) {
-                const bool ok = controller.SetColor(device, ids, *command.color);
-                Log::Info(std::format(L"Lighting: color #{:02X}{:02X}{:02X} for {} {} lights: {}.", command.color->r, command.color->g,
-                    command.color->b, ids.size(), DeviceName(device), ok ? L"sent" : L"failed"));
+                const bool ok = controller.SetColor(device, ids, *command.color, powerButton);
+                LogColor(*command.color, ids.size(), device, ok);
                 if (ok && (device == LightDevice::Chassis || state.keyboardEffect)) // Turning a keyboard effect off affects all keys.
                     ForgetLights(state, device, ids);
                 if (ok)
                     for (const BYTE id : ids)
                         state.colors[{ device, id }] = *command.color;
+                notePowerButton(ok);
                 note(device, ok);
             }
         }

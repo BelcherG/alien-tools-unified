@@ -26,6 +26,7 @@ struct LightingCommand {
     std::optional<LightColor> color;
     std::optional<int> brightness; // Percent, for all available devices.
     std::optional<LightEffect> effect;
+    std::optional<LightColor> powerButton; // Shown in the same update as the color or effect of the rear lights.
 };
 
 // Lighting control from the moment the user enables it until they stop it. Runs the controller on its own thread.

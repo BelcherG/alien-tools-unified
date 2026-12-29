@@ -46,6 +46,8 @@ constexpr int kPerformanceKeyId = 1;
 constexpr UINT kSimulatePowerMessage = WM_APP + 2; // Only with simulated data. wParam: on battery.
 constexpr UINT_PTR kPowerTimerId = 1;
 constexpr UINT kPowerDelayMs = 1000; // A loose plug can send several changes at once.
+constexpr UINT_PTR kLightsTimerId = 2;
+constexpr UINT kLightsWaitMs = 4000; // For the thermal mode, which normally takes about a second.
 
 // Amber, so the status stands out from the rest of the window.
 constexpr Canvas::Colors kBannerColors{ RGB(255, 193, 7), RGB(0, 0, 0) };
@@ -191,6 +193,9 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (wParam == kPowerTimerId) {
             KillTimer(window_, kPowerTimerId);
             UpdatePowerSource();
+        } else if (wParam == kLightsTimerId) {
+            Log::Info(L"The thermal mode is not known yet. The lights no longer wait for it.");
+            ReleaseLights();
         }
         return 0;
     case kSimulatePowerMessage:
@@ -300,10 +305,14 @@ bool ShellWindow::CreateChildren() {
     ShowControlStatus();
     cooling_->SetShowModeOnLights(lighting_->ModeLights());
     UpdatePowerSource(); // Before control starts, so that the rear lights do not flash on battery.
-    if (restoreLighting_)
-        lighting_->Resume();
     if (restoreLighting_ && lighting_->SavedCooling())
         cooling_->Resume();
+    if (restoreLighting_ && cooling_->ShowModeOnLights()) {
+        resumeLighting_ = lightsWaiting_ = true; // Until the mode has been read, so that the first update includes its color.
+        SetTimer(window_, kLightsTimerId, kLightsWaitMs, nullptr);
+    } else if (restoreLighting_) {
+        lighting_->Resume();
+    }
     return true;
 }
 
@@ -371,8 +380,13 @@ void ShellWindow::UpdatePowerSource() {
         return;
     onBattery_ = onBattery;
     Log::Info(onBattery ? L"Power: on battery." : L"Power: plugged in.");
-    lighting_->SetOnBattery(onBattery);
     cooling_->SetOnBattery(onBattery);
+    if (cooling_->ShowModeOnLights() && !cooling_->ModeSettled()) {
+        lightsWaiting_ = true;
+        lighting_->Hold(true);
+        SetTimer(window_, kLightsTimerId, kLightsWaitMs, nullptr);
+    }
+    lighting_->SetOnBattery(onBattery);
 }
 
 // Fn+F1 on this keyboard sends F17 and does nothing by itself. It is taken only while cooling control is on.
@@ -399,6 +413,16 @@ void ShellWindow::ShowModeOnLights() {
         powerButton = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
     }
     lighting_->ShowOnPowerButton(powerButton);
+    if (lightsWaiting_ && cooling_->ModeSettled() && (modeSeen_ || monitor_.Latest().status != MonitorStatus::Connecting))
+        ReleaseLights();
+}
+
+void ShellWindow::ReleaseLights() {
+    KillTimer(window_, kLightsTimerId);
+    lightsWaiting_ = false;
+    if (std::exchange(resumeLighting_, false))
+        lighting_->Resume();
+    lighting_->Hold(false);
 }
 
 void ShellWindow::RestartAsAdministrator() {

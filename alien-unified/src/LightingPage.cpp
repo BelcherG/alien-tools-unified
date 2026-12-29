@@ -275,6 +275,11 @@ void LightingPage::StartControl() {
         first.push_back(RearOffCommand());
         hidden_.insert(std::begin(kRearLights), std::end(kRearLights));
     }
+    const auto rear = std::find_if(first.rbegin(), first.rend(), [](const LightingCommand& command) {
+        return std::any_of(command.lights.begin(), command.lights.end(), [](const LightKey& light) { return light.first == LightDevice::Chassis; });
+    });
+    if (rear != first.rend())
+        AddPowerButton(*rear);
     session_.Start(actions_.create, window_, kStateMessage, std::move(first));
 }
 
@@ -284,7 +289,7 @@ void LightingPage::Enable() {
 }
 
 void LightingPage::Resume() {
-    if (!settings_.control || !actions_.create || map_.Empty())
+    if (session_.Active() || !settings_.control || !actions_.create || map_.Empty())
         return;
     if (auto reason = actions_.blocked(); !reason.empty()) {
         Log::Warning(L"The last lighting was not applied: " + reason);
@@ -369,6 +374,20 @@ void LightingPage::ShowOnPowerButton(std::optional<LightColor> color) {
     UpdatePowerButton();
 }
 
+void LightingPage::Hold(bool hold) {
+    held_ = hold;
+    SendPending();
+    UpdatePowerButton();
+}
+
+// Every update restarts the running effects, so the power button should not need one of its own.
+void LightingPage::AddPowerButton(LightingCommand& command) {
+    if (powerButtonWanted_ == powerButtonSent_)
+        return;
+    command.powerButton = powerButtonWanted_;
+    powerButtonSent_ = powerButtonWanted_; // Also if it fails: it is not repeated.
+}
+
 void LightingPage::SetOnBattery(bool onBattery) {
     if (onBattery_ == onBattery)
         return;
@@ -386,10 +405,12 @@ void LightingPage::SetOnBattery(bool onBattery) {
 
 void LightingPage::SendPending() {
     const auto state = session_.State();
-    if (pending_.empty() || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Chassis)])
+    if (held_ || pending_.empty() || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Chassis)])
         return;
     if (onBattery_)
         hidden_.insert(std::begin(kRearLights), std::end(kRearLights));
+    if (pending_.size() == 1)
+        AddPowerButton(pending_.front());
     session_.Send(std::move(pending_.front()));
     pending_.erase(pending_.begin()); // Also if it fails: it is not repeated.
     Update();
@@ -397,7 +418,7 @@ void LightingPage::SendPending() {
 
 void LightingPage::UpdatePowerButton() {
     const auto state = session_.State();
-    if (powerButtonWanted_ == powerButtonSent_ || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Chassis)])
+    if (held_ || powerButtonWanted_ == powerButtonSent_ || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Chassis)])
         return;
     powerButtonSent_ = powerButtonWanted_; // Also if it fails: it is not repeated.
     if (!powerButtonWanted_)

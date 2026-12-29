@@ -39,6 +39,7 @@ private:
     bool CreateCoolingPage();
     void RestartAsAdministrator();
     void ShowModeOnLights();
+    void ReleaseLights();
     void UpdatePowerSource();
     void UpdatePerformanceKey();
     void ShowControlStatus();
@@ -69,6 +70,8 @@ private:
     bool performanceKey_ = false; // Fn+F1 is registered.
     bool onBattery_ = false;
     bool simulatedBattery_ = false;
+    bool lightsWaiting_ = false; // For the thermal mode, so that the rear lights and the power button change together.
+    bool resumeLighting_ = false; // Still to be done, when the wait is over.
     bool modeSeen_ = false; // The thermal mode has been read at least once.
 
     // Settings form: standard Windows controls.

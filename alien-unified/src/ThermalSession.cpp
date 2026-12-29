@@ -240,6 +240,11 @@ void ThermalSession::FollowPower(bool onBattery) {
     }
 }
 
+bool ThermalSession::Settled(bool onBattery) const {
+    const auto status = State().status;
+    return status == Status::Ready ? onBattery == onBattery_ : status != Status::Working;
+}
+
 ThermalState ThermalSession::State() const {
     if (!shared_)
         return {};

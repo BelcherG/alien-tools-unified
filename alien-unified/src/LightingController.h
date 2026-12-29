@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -35,10 +36,11 @@ public:
     virtual bool Available(LightDevice device) const = 0;
 
     // No call saves anything in the device. After a failure the device gets no more commands.
-    virtual bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color) = 0;
+    // powerButton: for the chassis, colors the power button in the same update.
+    virtual bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color, std::optional<LightColor> powerButton = {}) = 0;
     // A chassis effect applies to the given zones, a keyboard effect always to the whole keyboard.
     // SetColor ends an effect: for the given chassis zones, or for the whole keyboard.
-    virtual bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect) = 0;
+    virtual bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect, std::optional<LightColor> powerButton = {}) = 0;
     virtual bool SetBrightness(LightDevice device, int percent) = 0;
 
     virtual std::wstring Error() const = 0; // Of the last call that returned false.

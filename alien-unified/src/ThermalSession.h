@@ -37,6 +37,8 @@ public:
     // On battery: changes to Cool. On mains power again: returns to the mode from before, unless another one was chosen
     // in the meantime. Call it again after every change of state, because it waits until the state is Ready.
     void FollowPower(bool onBattery);
+    // No mode change is running, or still to come because of the power source.
+    bool Settled(bool onBattery) const;
     ThermalState State() const;
 
 private:

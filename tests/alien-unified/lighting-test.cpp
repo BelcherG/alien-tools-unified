@@ -188,6 +188,31 @@ void TestEffects() {
     Check(!live->SetEffect(LightDevice::Chassis, powerButton, { LightEffectType::Pulse, red, blue, 5 }) && OnlyAllowed(), "no effect on the power button");
 }
 
+void TestOneUpdate() {
+    puts("\n[Rear lights and power button in one update]");
+    Reset();
+    const LightColor cyan{ 0, 255, 255 };
+    const Bytes button = Report(LightDevice::Chassis, { 0, 3, 0x27, 0, 255, 255, 0, 1, 4 }), play = Report(LightDevice::Chassis, { 0, 3, 0x21, 0, 3, 0xff, 0xff });
+    const auto plays = [&] { return std::count_if(g_hidWrites.sent.begin(), g_hidWrites.sent.end(), [&](const auto& r) { return r.bytes == play; }); };
+    const auto endsWithButton = [&] {
+        const auto& sent = g_hidWrites.sent;
+        return sent.size() > 2 && sent[sent.size() - 2].bytes == button && sent.back().bytes == play && plays() == 1 && OnlyAllowed();
+    };
+    const auto live = CreateLiveLighting();
+    live->Open();
+    g_hidWrites.status = 1; // Clearing the list below would otherwise look like a controller that was reset.
+    Check(live->SetColor(LightDevice::Chassis, kChassisIds, {}, cyan) && endsWithButton() && g_hidWrites.sent.size() == 5
+        && Sent(2, { 0, 3, 0x27, 0, 0, 0, 0, 3, 0, 1, 2 }), "rear lights off and the power button color are shown together");
+    Print("off and power button:");
+    g_hidWrites.sent.clear();
+    Check(live->SetEffect(LightDevice::Chassis, kChassisIds, { LightEffectType::Rainbow, {}, {}, 5 }, cyan) && endsWithButton(), "an effect and the power button color are shown together");
+    Print("effect and power button:");
+    g_hidWrites.sent.clear();
+    const BYTE key[] = { 1 };
+    Check(live->SetColor(LightDevice::Keyboard, key, cyan, cyan) && OnlyAllowed()
+        && std::none_of(g_hidWrites.sent.begin(), g_hidWrites.sent.end(), [&](const auto& r) { return r.bytes == button; }), "the keyboard ignores it");
+}
+
 void TestLive(const LightMap& map) {
     puts("\n[SDK with fake devices]");
     Reset();
@@ -440,6 +465,7 @@ void RunLightingTests(void (*check)(bool ok, const char* what)) {
     const LightMap map = LoadLightMap(GetModuleHandleW(nullptr));
     TestMap(map);
     TestFilter(map);
+    TestOneUpdate();
     TestLive(map);
     TestEffects();
     TestSession();

@@ -24,8 +24,9 @@
 namespace FilteredHid {
 
 constexpr ULONGLONG kBusyLimitMs = 2000;
-// OpenRGB waits this long after each chassis command, and after showing a change.
-constexpr ULONGLONG kChassisGapMs = 60, kChassisShowGapMs = 1000;
+// OpenRGB waits 60 ms after each chassis command, and a second after showing a change. The clock used here moves in
+// steps of up to 16 ms, so one step is added: the pause is never shorter than that.
+constexpr ULONGLONG kClockStepMs = 16, kChassisGapMs = 60 + kClockStepMs, kChassisShowGapMs = 1000 + kClockStepMs;
 
 // State of the one device being used. Nothing can be sent while no gate is active.
 struct Gate {
@@ -61,7 +62,7 @@ BOOLEAN Send(HANDLE file, void* report, ULONG size, LightDevice kind, BOOLEAN(__
         Fail(L"a command was refused by the safety filter.");
         return FALSE;
     }
-    if (const ULONGLONG now = GetTickCount64(); now < g_gate->notBefore)
+    for (ULONGLONG now = GetTickCount64(); now < g_gate->notBefore; now = GetTickCount64()) // Sleep can end early.
         Sleep(static_cast<DWORD>(g_gate->notBefore - now));
     const BOOLEAN sent = send(file, report, size);
     Log::Info(std::format(L"{} report{}: {}", DeviceName(kind), sent ? L"" : L" not accepted", Hex(bytes)));
@@ -195,7 +196,7 @@ public:
         return d && d->gate.failure.empty();
     }
 
-    bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color) override {
+    bool SetColor(LightDevice device, std::span<const BYTE> lights, LightColor color, std::optional<LightColor> powerButton) override {
         return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
             std::vector<BYTE> ids(lights.begin(), lights.end());
             if (ids.empty())
@@ -210,18 +211,19 @@ public:
                 if (!sdk.SetGlobalEffects(0, 1, 1, 0, { 0 }, { 0 }))
                     return false;
             }
-            return sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b }) && sdk.UpdateColors();
+            return sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color.r, color.g, color.b })
+                && (device != LightDevice::Chassis || SendPowerButton(sdk, powerButton)) && sdk.UpdateColors();
         });
     }
 
-    bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect) override {
+    bool SetEffect(LightDevice device, std::span<const BYTE> lights, const LightEffect& effect, std::optional<LightColor> powerButton) override {
         return Use(device, [&](AlienRGB_SDK::Functions& sdk) {
             if (effect.type == LightEffectType::Solid || !EffectSupported(effect.type, device))
                 return false;
             if (device == LightDevice::Chassis) {
                 for (const BYTE id : lights)
                     zoneEffects_[id] = effect;
-                return !lights.empty() && sdk.Reset() && SendZoneEffects(sdk) && sdk.UpdateColors();
+                return !lights.empty() && sdk.Reset() && SendZoneEffects(sdk) && SendPowerButton(sdk, powerButton) && sdk.UpdateColors();
             }
             keyboardEffect_ = true;
             // The upstream application calls this value a delay, so a higher speed is a lower number.
@@ -293,6 +295,11 @@ private:
             }
         }
         return true;
+    }
+
+    static bool SendPowerButton(AlienRGB_SDK::Functions& sdk, const std::optional<LightColor>& color) {
+        std::vector<BYTE> ids{ kPowerButtonLight };
+        return !color || sdk.SetMultiColor(&ids, { AlienRGB_SDK::AlienFX_A_Color, 0, 0, color->r, color->g, color->b });
     }
 
     static std::vector<LightColor> ZoneSteps(BYTE id, const LightEffect& effect) {

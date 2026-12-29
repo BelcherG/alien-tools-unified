@@ -85,7 +85,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 1. **Off at start.** The code that can send is created only when the user presses **Enable lighting control**. This lasts until they stop it or close the application.
 2. **Explicit changes.** Commands are sent only by **Apply color**, **Apply effect** and **Apply brightness**. Enabling, selecting, choosing a color, moving the slider, stopping and closing send nothing.
 3. **Separate interface.** Monitoring uses `HardwareReader` and another copy of the SDK that cannot send.
-4. **Pace.** Chassis commands are at least 60 ms apart, with 1 second after a change is shown. OpenRGB uses the same times because the controller "doesn't like" many commands at once.
+4. **Pace.** Chassis commands are at least 60 ms apart, with at least 1 second after a change is shown. The rear lights and the power button are changed in one update when both have to change. OpenRGB uses the same times because the controller "doesn't like" many commands at once.
 5. **One program at a time.** Control cannot be enabled while `alienrgb-gui.exe` or `AWCC.exe` is running.
 
 ## Evidence
