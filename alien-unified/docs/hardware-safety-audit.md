@@ -58,7 +58,7 @@ The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-w
 1. **Interface.** The window receives plain data (`HardwareSnapshot`). `HardwareReader` has only `Connect` and `Poll`. The SDK object is private to `LiveReader.cpp`.
 2. **Firmware filter.** `ReadOnlyWmi` sits between the SDK and WMI. It passes the six operations above and refuses the rest, including unknown ones. Refused calls are listed in the diagnostic report.
 3. **HID.** `RgbDetection.cpp` compiles the SDK with every sending function and registry write replaced by a function that fails.
-4. **Build switch.** Hardware code is compiled in only with `-p:LiveHardware=1`. A default build does not contain it.
+4. **Build switch.** Since the live test was accepted, default builds include read-only hardware access. `-p:LiveHardware=0` leaves it out.
 5. **Failure handling.** Failed or implausible readings show as `--`, never as old values. After three failed polls in a row, polling slows from 2 to 30 seconds.
 
 ## Evidence
@@ -110,7 +110,7 @@ Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
 **Before**
 
 1. Record the active power plan, CPU boost setting and AlienTools registry keys. Note the lighting and fan noise.
-2. Build with `-p:LiveHardware=1` to a separate folder. Check its imports again.
+2. Build the application. Check its imports again.
 
 **Stage A: standard user, about 1 minute.** Start the application normally. Expected: both RGB controllers are detected. Temperatures and fans probably report that administrator rights are needed. Lighting must not change.
 

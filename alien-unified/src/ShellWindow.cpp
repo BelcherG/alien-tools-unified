@@ -16,7 +16,7 @@
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "comdlg32.lib")
 
-// Set by the project file. Until the read-only operations are approved, builds do not touch the hardware.
+// Set by the project file. 0 leaves out all hardware access.
 #ifndef ALIENUNIFIED_LIVE_HARDWARE
 #define ALIENUNIFIED_LIVE_HARDWARE 0
 #endif

@@ -2,7 +2,7 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. Live hardware access passed a first test (see the [audit](docs/hardware-safety-audit.md)) but is still switched off: default builds do not contain it. Lighting, Cooling and Profiles are placeholders.
+**Status: Phase 2, read-only dashboard and diagnostics.** The application always runs in Monitor Only mode. It reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: right-click the exe and choose **Run as administrator**. Lighting, Cooling and Profiles are placeholders.
 
 To see the Dashboard without hardware, start it with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
@@ -57,7 +57,7 @@ $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Professional\MSBuild\Cur
 
 Use `Configuration=Debug` for a debug build. Output goes to `x64\<Configuration>\alien-unified.exe`.
 
-Add `-p:LiveHardware=1` to include live hardware access. Do this only after approval, and to a separate output folder.
+Add `-p:LiveHardware=0` to build without any hardware access.
 
 ## Tests
 
