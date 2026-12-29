@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 AMD. Based on review of the AlienRGB SDK, OpenRGB's independent [driver for this type of chassis controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Controllers/AlienwareController/AlienwareController.h), and tests with fake USB devices.
 
-**Status: live test in progress.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
+**Status: colors and brightness passed the live test, except for the restart check. Effects have not been sent to the laptop.** See the test log below. Default builds do not contain the sending code (`LiveLighting=0`).
 
 ## Result
 
