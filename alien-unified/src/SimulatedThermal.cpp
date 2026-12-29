@@ -20,7 +20,6 @@ public:
     }
     std::vector<int> Modes() const override { return { 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 }; }
     std::optional<int> Mode() override { return g_simulatedThermalMode; }
-    std::optional<bool> GameShift() override { return scenario_ == ThermalSimulation::GModeOn; }
     bool SetMode(int mode) override {
         if (scenario_ != ThermalSimulation::CommandsIgnored)
             g_simulatedThermalMode = mode;

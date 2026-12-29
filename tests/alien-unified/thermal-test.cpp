@@ -20,7 +20,7 @@ constexpr int kListed[] = { 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 };
 std::vector<int> Changes() {
     std::vector<int> changes;
     for (const auto& call : g_firmware.calls) {
-        if (IsReadOnlyFirmwareCall(call.method, call.args) || (call.method == L"GameShiftStatus" && call.args == 2))
+        if (IsReadOnlyFirmwareCall(call.method, call.args))
             continue;
         changes.push_back(call.method == L"Thermal_Control" && (call.args & 0xffff00ff) == 1 ? HIBYTE(LOWORD(call.args)) : -1);
     }
@@ -56,14 +56,15 @@ void TestFilter() {
         for (DWORD args = 0; args < 0x40000; ++args) // Every operation with every first parameter, and small second ones.
             if (IsAllowedThermalCall(method, args, kListed) && !IsReadOnlyFirmwareCall(method, args))
                 allowed.insert({ method, args });
-    const std::set<std::pair<std::wstring, DWORD>> expected = { { L"GameShiftStatus", 0x02 }, { L"Thermal_Control", 0xa001 }, { L"Thermal_Control", 0xa101 },
+    const std::set<std::pair<std::wstring, DWORD>> expected = { { L"Thermal_Control", 0xa001 }, { L"Thermal_Control", 0xa101 },
         { L"Thermal_Control", 0xa201 }, { L"Thermal_Control", 0xa301 }, { L"Thermal_Control", 0xa401 } };
-    Check(allowed == expected, "beyond the monitoring reads, only the five listed modes and the G-Mode status pass");
+    Check(allowed == expected, "beyond the monitoring reads, only the five listed modes pass");
     const int odd[] = { 0x00, 0xab, 0xff, 0x50 };
     Check(!IsAllowedThermalCall(L"Thermal_Control", 0x0001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xab01, odd)
         && !IsAllowedThermalCall(L"Thermal_Control", 0x5001, odd) && !IsAllowedThermalCall(L"Thermal_Control", 0xa001, {}),
         "Manual, G-Mode and unknown modes are refused even if the firmware lists them");
-    Check(!IsAllowedThermalCall(L"Thermal_Control", 0x323202, kListed) && !IsAllowedThermalCall(L"GameShiftStatus", 0x01, kListed), "fan speed and the G-Mode toggle are refused");
+    Check(!IsAllowedThermalCall(L"Thermal_Control", 0x323202, kListed) && !IsAllowedThermalCall(L"GameShiftStatus", 0x01, kListed)
+        && !IsAllowedThermalCall(L"GameShiftStatus", 0x02, kListed), "fan speed and G-Mode are refused");
 }
 
 void TestSession() {
@@ -73,7 +74,7 @@ void TestSession() {
         ThermalSession session;
         Check(!session.SetMode(0xa3) && session.State().status == Status::Off && g_firmware.calls.empty(), "off until started, and then commands are ignored");
         auto state = Start(session);
-        Check(state.status == Status::Ready && state.modes == Codes(std::begin(kListed), std::end(kListed)) && state.mode == 0xa0 && state.gModeOn == false && Changes().empty(),
+        Check(state.status == Status::Ready && state.modes == Codes(std::begin(kListed), std::end(kListed)) && state.mode == 0xa0 && Changes().empty(),
             "starting reads the modes and changes nothing");
         Check(!session.SetMode(0x00) && !session.SetMode(0xab) && !session.SetMode(0xa5) && Changes().empty(), "modes that are not offered are not accepted");
         state = Set(session, 0xa0);
@@ -93,8 +94,8 @@ void TestSession() {
         Check(session.Stop(true).empty() && g_firmware.mode == 0xa4 && Changes() == Codes{ 0xa4 }, "keep: the new mode stays");
         Start(session);
         Set(session, 0xa1);
-        g_firmware.mode = 0xab; // The user pressed the G-Mode key.
-        Check(Has(session.Stop(false), L"G-Mode was kept") && g_firmware.mode == 0xab, "a mode chosen with a key is not undone");
+        g_firmware.mode = 0xab; // Another program turned G-Mode on.
+        Check(Has(session.Stop(false), L"G-Mode was kept") && g_firmware.mode == 0xab, "a mode chosen elsewhere is not undone");
     }
     g_firmware.Reset();
     {
@@ -112,38 +113,55 @@ void TestSession() {
         Set(session, 0xa4);
         Check(Has(session.Stop(false), L"Balanced") && Changes() == Codes({ 0xa4, 0xa0 }), "a computer that was in Manual mode goes to Balanced, not back to Manual");
     }
-    for (const bool shift : { true, false }) {
-        g_firmware.Reset();
-        (shift ? g_firmware.gameShift : g_firmware.mode) = shift ? 1 : 0xab;
-        ThermalSession session;
-        auto state = Start(session);
-        Check(state.gModeOn == true, "G-Mode is shown as on");
-        state = Set(session, 0xa3);
-        Check(Has(state.message, L"its key") && Changes().empty(), "with G-Mode on, nothing is sent");
-        Check(session.Stop(false).empty() && Changes().empty(), "and stopping leaves G-Mode alone");
-    }
-
     g_firmware.Reset();
     {
         ThermalSession session;
         Start(session);
-        g_firmware.gameShift = 1; // The user presses the G-Mode key.
+        auto state = Set(session, 0xa4);
+        Check(g_firmware.gameShift == 1 && state.mode == 0xa4, "Performance also sets the game shift status, as on the laptop");
+        state = Set(session, 0xa3);
+        Check(state.mode == 0xa3 && Changes() == Codes({ 0xa4, 0xa3 }), "and another mode can follow it");
+        Set(session, 0xa4);
+        Check(Has(session.Stop(false), L"Returned to Balanced") && g_firmware.mode == 0xa0, "and stopping in Performance returns to Balanced");
+    }
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Start(session);
+        g_firmware.mode = 0xa1; // Another program changes the mode.
         bool seen = false;
         for (int i = 0; i < 60 && !seen; ++i, Sleep(50))
-            seen = session.State().gModeOn == true;
-        Check(seen && session.State().status == Status::Ready && Changes().empty(), "a G-Mode key press is noticed without sending anything");
+            seen = session.State().mode == 0xa1;
+        Check(seen && session.State().status == Status::Ready && Changes().empty(), "a change from outside is noticed without sending anything");
+    }
+
+    puts("\n[performance key]");
+    g_firmware.Reset();
+    {
+        ThermalSession session;
+        Check(!session.TogglePerformance() && g_firmware.calls.empty(), "without cooling control the key does nothing");
+        Start(session);
+        Set(session, 0xa3);
+        session.TogglePerformance();
+        Check(Wait(session).mode == 0xa4, "the key turns Performance on");
+        session.TogglePerformance();
+        Check(Wait(session).mode == 0xa3, "and returns to the mode from before");
+        session.TogglePerformance();
+        Check(!session.TogglePerformance() && Wait(session).mode == 0xa4 && Changes() == Codes({ 0xa3, 0xa4, 0xa3, 0xa4 }), "a press during a change is ignored");
+        Check(Has(session.Stop(false), L"Returned to Balanced"), "stopping returns to the mode from before control");
+    }
+    for (const int start : { 0xa4, 0x00 }) {
+        g_firmware.Reset();
+        g_firmware.mode = start;
+        ThermalSession session;
+        Start(session);
+        if (start != 0xa4) { session.TogglePerformance(); Wait(session); }
+        session.TogglePerformance();
+        Check(Wait(session).mode == 0xa0, "if Performance was on from the start, or Manual before it, the key goes to Balanced");
+        session.Stop(true);
     }
 
     puts("\n[cooling failures]");
-    g_firmware.Reset();
-    g_firmware.gameShift = -1;
-    {
-        ThermalSession session;
-        auto state = Start(session);
-        Check(state.status == Status::Ready && !state.gModeOn, "an unreadable G-Mode status is unknown, not on");
-        state = Set(session, 0xa3);
-        Check(state.mode == 0xa3, "and modes still work");
-    }
     g_firmware.Reset();
     g_firmware.ignoreModes = true;
     {
@@ -190,8 +208,7 @@ void TestSession() {
     g_firmware.Reset();
 
     puts("\n[simulated cooling]");
-    for (const auto& [scenario, start, mode] : { std::tuple{ ThermalSimulation::Normal, Status::Ready, 0xa4 }, { ThermalSimulation::GModeOn, Status::Ready, 0xa0 },
-             { ThermalSimulation::CommandsIgnored, Status::Ready, 0xa0 }, { ThermalSimulation::AccessDenied, Status::Failed, 0xa0 }, { ThermalSimulation::Unsupported, Status::Failed, 0xa0 } }) {
+    for (const auto& [scenario, start, mode] : { std::tuple{ ThermalSimulation::Normal, Status::Ready, 0xa4 }, { ThermalSimulation::CommandsIgnored, Status::Ready, 0xa0 }, { ThermalSimulation::AccessDenied, Status::Failed, 0xa0 }, { ThermalSimulation::Unsupported, Status::Failed, 0xa0 } }) {
         ThermalSession session;
         session.Start([scenario] { return CreateSimulatedThermal(scenario); }, nullptr, 0);
         const bool started = Wait(session).status == start;

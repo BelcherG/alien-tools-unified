@@ -112,8 +112,11 @@ int Respond(const std::wstring& method, DWORD args) {
         return first == 0x32 || first == 0x35 ? 1 : 6;
     if (method == L"GameShiftStatus")
         return operation == 1 ? g_firmware.gameShift ^= 1 : g_firmware.gameShift;
-    if (method == L"Thermal_Control" && operation == 1 && !g_firmware.ignoreModes)
+    if (method == L"Thermal_Control" && operation == 1 && !g_firmware.ignoreModes) {
         g_firmware.mode = first;
+        if (g_firmware.gameShift >= 0)
+            g_firmware.gameShift = first == 0xa4; // Seen on the m16 R1 AMD.
+    }
     if (method != L"Thermal_Information")
         return 0;
     if (const auto it = g_firmware.overrides.find(args); it != g_firmware.overrides.end())

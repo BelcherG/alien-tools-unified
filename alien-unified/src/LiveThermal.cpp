@@ -1,6 +1,4 @@
 // Changes the thermal mode through the upstream SDK. Every firmware call passes ThermalFilter.
-// The SDK's SetGMode and GetGMode are not used: SetGMode sends the same toggle for "on" and "off",
-// and GetGMode reports a failed read as "on".
 
 #include "ThermalController.h"
 
@@ -15,8 +13,6 @@
 #pragma warning(pop)
 
 namespace {
-
-constexpr BYTE kReadGameShift = 8; // Command number in the SDK's alienfan-controls.h.
 
 class LiveThermal final : public ThermalController {
 public:
@@ -56,10 +52,6 @@ public:
     std::optional<int> Mode() override {
         const int mode = control_->GetPower(true);
         return mode >= 0 && mode <= 0xff ? std::optional<int>(mode) : std::nullopt;
-    }
-    std::optional<bool> GameShift() override {
-        const int status = control_->CallWMIMethod(kReadGameShift);
-        return status == 0 || status == 1 ? std::optional<bool>(status == 1) : std::nullopt;
     }
     bool SetMode(int mode) override { return Sent(control_->SetPower(static_cast<BYTE>(mode))); }
     std::wstring Error() const override { return error_; }

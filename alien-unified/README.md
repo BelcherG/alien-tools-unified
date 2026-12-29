@@ -2,11 +2,11 @@
 
 A single Windows application for Alienware lighting, cooling and profiles, built on the AlienTools engine by T-Troll. Target hardware: Alienware m16 R1 AMD.
 
-**Status: Phase 4, cooling (thermal modes built, not yet tested on the laptop).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
+**Status: Phase 4, cooling (thermal modes, live test in progress).** The application starts in Monitor Only mode and shows temperatures, fans and diagnostics. On the Lighting page, press **Enable lighting control** to change colors, brightness and effects. Until then nothing is sent to the lights. From then on, the application remembers the last lighting and applies it each time it starts, until you press **Stop lighting control**. All of it has been tested on the laptop. A full shutdown has not been tested, and lighting may not survive one.
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
-The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because this has only been tested with simulated hardware. G-Mode is only shown; it is switched with its key on the keyboard. An option shows the current mode as the color of the power button, and turns F1 white while G-Mode is on:
+The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because the live test is not finished. While cooling control is on, Fn+F1 turns Performance on, and then returns to the mode from before. An option shows the current mode as the color of the power button, and turns F1 white in Performance:
 
 | Mode | Power button |
 |---|---|
@@ -15,8 +15,9 @@ The Cooling page shows the thermal mode and readings. Normal builds cannot chang
 | Balanced | Green |
 | Balanced Performance | Yellow |
 | Performance | Red |
-| G-Mode | Purple |
 | Manual or unknown | White |
+
+G-Mode is left out: on this laptop it has a [lower power limit than Performance](https://patchew.org/linux/20250611-m16-rev-v1-1-72d13bad03c9@gmail.com).
 
 To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
@@ -65,7 +66,7 @@ To try the Dashboard, Lighting and Cooling pages without hardware, start the app
 | `src/LightMapView.*`, `src/LightingPage.*` | Lighting page |
 | `src/ThermalController.h` | The only interface that can change the thermal mode |
 | `src/LiveThermal.cpp` | Changes the thermal mode through the AlienFan SDK |
-| `src/ThermalFilter.*` | Passes only monitoring reads, the G-Mode status and the listed automatic modes |
+| `src/ThermalFilter.*` | Passes only monitoring reads and the listed automatic modes |
 | `src/SimulatedThermal.cpp` | Thermal modes for testing |
 | `src/ThermalSession.*` | Runs cooling control on its own thread while it is enabled |
 | `src/CoolingPage.*` | Cooling page |

@@ -30,6 +30,7 @@ public:
     void Refresh() { InvalidateRect(window_, nullptr, TRUE); } // System colors changed.
     bool ControlActive() const { return session_.Active(); }
     void Stop() { session_.Stop(); }
+    void Enable(); // As if the user pressed the button. Does nothing if control is on.
     void Resume(); // Turns control on and applies the last lighting, if control was on when the application closed.
     bool ModeLights() const { return settings_.modeLights; }
     void SetModeLights(bool on);

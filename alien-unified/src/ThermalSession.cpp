@@ -41,7 +41,6 @@ struct ThermalSession::Shared {
         {
             const std::scoped_lock guard(lock);
             state.mode = next.mode;
-            state.gModeOn = next.gModeOn;
         }
         if (window)
             PostMessageW(window, message, 0, 0);
@@ -53,7 +52,7 @@ namespace {
 using Status = ThermalState::Status;
 constexpr DWORD kSettleMs = 200; // Between reads after a command.
 constexpr int kSettleReads = 5;
-constexpr DWORD kRereadMs = 2000; // The keys on the keyboard can change the mode at any time.
+constexpr DWORD kRereadMs = 2000; // Another program can change the mode at any time.
 
 std::wstring Name(std::optional<int> mode) { return mode ? ThermalModeName(*mode) : L"unknown"; }
 
@@ -71,8 +70,6 @@ public:
         const auto now = controller_.Mode();
         if (!now)
             return Fail(L"The current mode could not be read. Nothing was sent.");
-        if (now == kGMode || controller_.GameShift() == true)
-            return Fail(L"G-Mode is on. Turn it off with its key on the keyboard first. Nothing was sent.");
         if (now == target)
             return Done(std::format(L"{} is already active.", Name(target)));
         return Activate(target) && Done(std::format(L"{} is active.", Name(target)));
@@ -84,7 +81,7 @@ public:
             return false;
         const auto now = controller_.Mode();
         const int target = RestoreTarget();
-        if (now && last_ && now != last_) // For example with the performance or G-Mode key.
+        if (now && last_ && now != last_) // By another program, or by the firmware.
             Done(std::format(L"The mode was changed outside this application, so {} was kept.", Name(now)));
         else if (SetMode(target))
             Done(std::format(L"Returned to {}.", Name(target)));
@@ -95,11 +92,7 @@ public:
 
     const std::wstring& Message() const { return message_; }
 
-    void Fill(ThermalState& state) {
-        state.mode = controller_.Mode();
-        const auto shift = controller_.GameShift();
-        state.gModeOn = state.mode == kGMode ? true : shift;
-    }
+    void Fill(ThermalState& state) { state.mode = controller_.Mode(); }
 
 private:
     // Manual mode is never set by this application, so a computer that was in it goes to Balanced.
@@ -144,6 +137,7 @@ private:
 
 bool ThermalSession::Start(std::function<std::unique_ptr<ThermalController>()> create, HWND window, UINT message) {
     Stop(false);
+    beforePerformance_.reset();
     shared_ = std::make_shared<Shared>();
     shared_->create = std::move(create);
     shared_->window = window;
@@ -199,6 +193,25 @@ bool ThermalSession::SetMode(int mode) {
     return true;
 }
 
+bool ThermalSession::TogglePerformance() {
+    const auto state = State();
+    if (state.status != Status::Ready || !state.mode)
+        return false;
+    const auto find = [&](auto test) {
+        const auto it = std::find_if(state.modes.begin(), state.modes.end(), test);
+        return it != state.modes.end() ? std::optional<int>(*it) : std::nullopt;
+    };
+    if (IsPerformanceMode(*state.mode)) {
+        const auto target = beforePerformance_ ? beforePerformance_ : find(IsBalancedMode);
+        return target && SetMode(*target);
+    }
+    const auto performance = find(IsPerformanceMode);
+    if (!performance || !SetMode(*performance))
+        return false;
+    beforePerformance_ = find([&](int mode) { return mode == *state.mode; }); // Empty if it was Manual: then Balanced.
+    return true;
+}
+
 ThermalState ThermalSession::State() const {
     if (!shared_)
         return {};
@@ -229,9 +242,8 @@ DWORD WINAPI ThermalSession::Run(void* parameter) {
             const DWORD event = WaitForMultipleObjects(2, events, FALSE, ready ? kRereadMs : INFINITE);
             if (event == WAIT_TIMEOUT) { // Only reads.
                 const auto mode = state.mode;
-                const auto gModeOn = state.gModeOn;
                 changer.Fill(state);
-                if (state.mode != mode || state.gModeOn != gModeOn)
+                if (state.mode != mode)
                     shared.PublishReadings(state);
                 continue;
             }

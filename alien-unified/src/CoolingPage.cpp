@@ -24,7 +24,6 @@ ModeColor ColorOfMode(int mode) {
     case 0x97: case 0xa0: return { RGB(0, 255, 0), L"green" };                 // Balanced
     case 0x98: case 0xa1: return { RGB(255, 160, 0), L"yellow" };              // Balanced Performance
     case 0x99: case 0xa4: return { RGB(255, 0, 0), L"red" };                   // Performance
-    case kGMode: return { RGB(160, 0, 255), L"purple" };
     default: return { RGB(255, 255, 255), L"white" };                          // Manual or unknown
     }
 }
@@ -107,7 +106,7 @@ bool CoolingPage::CreateControls() {
         && add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, IDC_COOLING_MODE)
         && add(WC_BUTTONW, L"&Apply mode", button, IDC_COOLING_APPLY)
         && add(WC_BUTTONW, L"&Keep this mode after closing", checkbox, IDC_COOLING_KEEP)
-        && add(WC_BUTTONW, L"Show the mode on the po&wer button, and turn F1 white in G-Mode", checkbox, IDC_COOLING_LIGHTS)
+        && add(WC_BUTTONW, L"Show the mode on the po&wer button, and turn F1 white in Performance", checkbox, IDC_COOLING_LIGHTS)
         && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_LIGHTSNOTE)
         && add(WC_BUTTONW, L"&Restart as administrator", button, IDC_COOLING_ADMIN)))
         return false;
@@ -162,11 +161,19 @@ void CoolingPage::SetShowModeOnLights(bool on) {
     Update();
 }
 
+void CoolingPage::TogglePerformance() {
+    Log::Info(L"Performance key pressed.");
+    session_.TogglePerformance();
+    Update();
+}
+
+void CoolingPage::SetKeyAvailable(bool available) {
+    keyAvailable_ = available;
+    Update();
+}
+
 std::optional<int> CoolingPage::DisplayedMode() const {
-    const ThermalState state = session_.State();
-    if (state.status != ThermalState::Status::Off && state.gModeOn == true)
-        return kGMode;
-    return snapshot_.thermalMode ? snapshot_.thermalMode : state.mode;
+    return snapshot_.thermalMode ? snapshot_.thermalMode : session_.State().mode;
 }
 
 void CoolingPage::SetSnapshot(const HardwareSnapshot& snapshot) {
@@ -199,9 +206,9 @@ void CoolingPage::Update() {
         temperatures += (temperatures.empty() ? L"" : L", ") + t.name + L" " + value(t.celsius, L" \u00B0C");
     for (const auto& f : snapshot_.fans)
         fans += (fans.empty() ? L"" : L", ") + f.name + L" " + value(f.rpm, L" RPM");
-    const auto on = mode == kGMode ? std::optional<bool>(true) : state.gModeOn;
     setText(IDC_COOLING_READINGS, L"Current mode: " + (mode ? ThermalModeName(*mode) : std::wstring(L"unknown"))
-        + L".  G-Mode: " + (on ? *on ? L"on" : L"off" : L"not known") + L" (switch it with its key on the keyboard)\n"
+        + (!session_.Active() ? L".  Fn+F1 works while cooling control is on.\n" : keyAvailable_ ? L".  Fn+F1 turns Performance on and off.\n"
+            : L".  Fn+F1 is used by another program.\n")
         + L"Temperatures: " + (temperatures.empty() ? L"not available" : temperatures) + L"\nFans: " + (fans.empty() ? L"not available" : fans));
 
     std::vector<int> modes = state.modes;
@@ -224,7 +231,7 @@ void CoolingPage::Update() {
     EnableWindow(Item(IDC_COOLING_KEEP), actions_.create != nullptr);
     EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
     setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
-        + L"Needs lighting control. F1 then returns to its last color, so apply one to it on the Lighting page first.");
+        + L"Works while lighting control is on; turning this on enables it. F1 then returns to its last color, so apply one to it on the Lighting page first.");
     EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
 }
 

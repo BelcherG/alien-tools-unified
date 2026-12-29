@@ -5,11 +5,13 @@
 #include <string>
 #include <vector>
 
-inline constexpr int kManualMode = 0x00, kGMode = 0xab;
+inline constexpr int kManualMode = 0x00;
 
-// Modes in which the firmware keeps running the fans. Manual and G-Mode are not in this group.
+// Modes in which the firmware keeps running the fans. Manual is not in this group, nor is G-Mode (AB),
+// which has a lower power limit than Performance on the m16 R1 AMD.
 constexpr bool IsAutomaticMode(int mode) { return (mode >= 0x96 && mode <= 0x99) || (mode >= 0xa0 && mode <= 0xa5); }
 constexpr bool IsBalancedMode(int mode) { return mode == 0xa0 || mode == 0x97; }
+constexpr bool IsPerformanceMode(int mode) { return mode == 0xa4 || mode == 0x99; } // The strongest one.
 
 // Changes the thermal mode. Separate from HardwareReader, and created only when the user enables cooling control.
 // Each call sends at most one command. ThermalSession decides what to send and checks the result.
@@ -23,15 +25,12 @@ public:
 
     // Empty if the value could not be read. That never means "off".
     virtual std::optional<int> Mode() = 0;
-    // The power part of G-Mode. Only read: the user switches G-Mode with the key on the keyboard. The firmware
-    // has a toggle but no "off" command, so a wrong status could turn it on by mistake.
-    virtual std::optional<bool> GameShift() = 0;
 
     virtual bool SetMode(int mode) = 0;
     virtual std::wstring Error() const = 0;
 };
 
-enum class ThermalSimulation { Normal, GModeOn, CommandsIgnored, AccessDenied, Unsupported };
+enum class ThermalSimulation { Normal, CommandsIgnored, AccessDenied, Unsupported };
 std::unique_ptr<ThermalController> CreateSimulatedThermal(ThermalSimulation scenario);
 extern std::atomic<int> g_simulatedThermalMode; // Shared with the simulated reader.
 

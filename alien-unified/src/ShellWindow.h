@@ -39,6 +39,7 @@ private:
     bool CreateCoolingPage();
     void RestartAsAdministrator();
     void ShowModeOnLights();
+    void UpdatePerformanceKey();
     void ShowControlStatus();
     void StartMonitoring();
     void ShowSnapshot();
@@ -64,6 +65,7 @@ private:
     std::array<std::unique_ptr<Canvas>, kPageCount> panels_;
     std::unique_ptr<LightingPage> lighting_;
     std::unique_ptr<CoolingPage> cooling_;
+    bool performanceKey_ = false; // Fn+F1 is registered.
     bool modeSeen_ = false; // The thermal mode has been read at least once.
 
     // Settings form: standard Windows controls.

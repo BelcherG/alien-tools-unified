@@ -11,7 +11,6 @@ struct ThermalState {
     std::wstring message;
     std::vector<int> modes;
     std::optional<int> mode; // As last read by this session.
-    std::optional<bool> gModeOn;
 };
 
 // Cooling control from the moment the user enables it until they stop it. Runs the controller on its own thread.
@@ -33,6 +32,8 @@ public:
 
     // Ignored unless the state is Ready. Returns whether the command was accepted.
     bool SetMode(int mode);
+    // For the performance key: turns the strongest mode on, or returns to the mode from before.
+    bool TogglePerformance();
     ThermalState State() const;
 
 private:
@@ -41,4 +42,5 @@ private:
 
     std::shared_ptr<Shared> shared_;
     HANDLE thread_ = nullptr;
+    std::optional<int> beforePerformance_;
 };

@@ -274,6 +274,11 @@ void LightingPage::StartControl() {
     session_.Start(actions_.create, window_, kStateMessage, RestoreCommands(settings_));
 }
 
+void LightingPage::Enable() {
+    if (!session_.Active() && actions_.create && !map_.Empty())
+        ToggleControl();
+}
+
 void LightingPage::Resume() {
     if (!settings_.control || !actions_.create || map_.Empty())
         return;
@@ -299,7 +304,7 @@ void LightingPage::Remember() {
         return;
     LightingSettings next = settings_;
     UpdateLighting(next, state);
-    // While F1 shows G-Mode, its own color is the one to remember.
+    // While F1 shows Performance, its own color is the one to remember.
     if (!f1_.lights.empty() && f1_.shown && f1_.before) {
         const auto found = next.colors.find(f1_.lights.front());
         if (found != next.colors.end() && found->second == *f1_.shown)

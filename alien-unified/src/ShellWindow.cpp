@@ -41,6 +41,7 @@ constexpr int kNavWidth = 168, kNavButtonHeight = 40;
 constexpr int kGap = 8;
 constexpr int kHeadingHeight = 76; // On pages with controls below the heading.
 constexpr UINT kSnapshotMessage = WM_APP + 1;
+constexpr int kPerformanceKeyId = 1;
 
 // Amber, so the status stands out from the rest of the window.
 constexpr Canvas::Colors kBannerColors{ RGB(255, 193, 7), RGB(0, 0, 0) };
@@ -94,7 +95,7 @@ LightingSimulation LightingScenario(Simulation simulation) {
 
 ThermalSimulation ThermalScenario(Simulation simulation) {
     switch (simulation) {
-    case Simulation::PartialFailure: return ThermalSimulation::GModeOn;
+    case Simulation::PartialFailure: return ThermalSimulation::Normal;
     case Simulation::AllFail: return ThermalSimulation::CommandsIgnored;
     case Simulation::AccessDenied: return ThermalSimulation::AccessDenied;
     case Simulation::Unsupported: return ThermalSimulation::Unsupported;
@@ -175,6 +176,10 @@ LRESULT ShellWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     }
 
     switch (message) {
+    case WM_HOTKEY:
+        if (wParam == kPerformanceKeyId)
+            cooling_->TogglePerformance();
+        return 0;
     case kSnapshotMessage:
         ShowSnapshot();
         return 0;
@@ -303,11 +308,17 @@ bool ShellWindow::CreateLightingPage() {
 bool ShellWindow::CreateCoolingPage() {
     CoolingPage::Actions actions;
     actions.blocked = [] { return std::wstring(); };
-    actions.controlChanged = [this] { ShowControlStatus(); };
+    actions.controlChanged = [this] {
+        ShowControlStatus();
+        UpdatePerformanceKey();
+    };
     actions.restartAsAdministrator = [this] { RestartAsAdministrator(); };
     actions.modeLightsChanged = [this] {
-        if (lighting_->ModeLights() != cooling_->ShowModeOnLights())
-            lighting_->SetModeLights(cooling_->ShowModeOnLights());
+        if (const bool on = cooling_->ShowModeOnLights(); lighting_->ModeLights() != on) {
+            lighting_->SetModeLights(on);
+            if (on)
+                lighting_->Enable();
+        }
         ShowModeOnLights();
     };
     if (simulation_) {
@@ -322,6 +333,20 @@ bool ShellWindow::CreateCoolingPage() {
     return cooling_->Create(window_);
 }
 
+// Fn+F1 on this keyboard sends F17 and does nothing by itself. It is taken only while cooling control is on.
+void ShellWindow::UpdatePerformanceKey() {
+    const bool wanted = cooling_->ControlActive();
+    if (wanted && !performanceKey_) {
+        performanceKey_ = RegisterHotKey(window_, kPerformanceKeyId, MOD_NOREPEAT, VK_F17) != FALSE;
+        if (!performanceKey_)
+            Log::Warning(std::format(L"The performance key is not available ({}).", GetLastError()));
+    } else if (!wanted && performanceKey_) {
+        UnregisterHotKey(window_, kPerformanceKeyId);
+        performanceKey_ = false;
+    }
+    cooling_->SetKeyAvailable(performanceKey_);
+}
+
 // Only after the user asked for it on the Cooling page.
 void ShellWindow::ShowModeOnLights() {
     const auto mode = cooling_->DisplayedMode();
@@ -330,7 +355,7 @@ void ShellWindow::ShowModeOnLights() {
     if (cooling_->ShowModeOnLights() && modeSeen_) { // White if the mode can no longer be read.
         const COLORREF c = ColorOfMode(mode.value_or(-1)).color;
         powerButton = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
-        if (mode == kGMode)
+        if (mode && IsPerformanceMode(*mode))
             f1 = LightColor{ 255, 255, 255 };
     }
     lighting_->ShowMode(powerButton, f1);

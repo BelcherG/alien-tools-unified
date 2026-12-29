@@ -13,7 +13,7 @@ struct ModeColor {
 ModeColor ColorOfMode(int mode);
 
 // The Cooling page. Cooling control is off until the user turns it on here, and no mode changes until they press Apply.
-// G-Mode is shown but never switched: that stays with its key on the keyboard.
+// While it is on, Fn+F1 turns Performance on and off.
 class CoolingPage {
 public:
     struct Actions {
@@ -34,9 +34,11 @@ public:
     void Refresh() { InvalidateRect(window_, nullptr, TRUE); } // System colors changed.
     void SetSnapshot(const HardwareSnapshot& snapshot);
     bool ControlActive() const { return session_.Active(); }
+    void TogglePerformance(); // Fn+F1.
+    void SetKeyAvailable(bool available); // Whether Fn+F1 reaches this application.
     bool ShowModeOnLights() const;
     void SetShowModeOnLights(bool on); // Restores the saved choice. Ignored if this build has no cooling control.
-    std::optional<int> DisplayedMode() const; // Includes G-Mode. Empty if unknown.
+    std::optional<int> DisplayedMode() const; // Empty if unknown.
     void Stop(DWORD timeoutMs = 5000); // Returns to the earlier mode, unless the user chose to keep the new one.
 
 private:
@@ -54,6 +56,7 @@ private:
     ThermalSession session_;
     HardwareSnapshot snapshot_;
     std::vector<int> listed_;  // Modes in the list, in the same order.
+    bool keyAvailable_ = false;
     std::wstring lastOutcome_; // What happened when control was last stopped.
     HWND window_ = nullptr;
 };
