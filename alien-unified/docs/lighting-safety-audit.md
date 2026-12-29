@@ -91,6 +91,8 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | 3, 2026-12-29: both stadium zones | All commands accepted, and each reached the light number it was meant for, but the names were swapped: the user saw light 1 at the bottom and light 0 at the top. Names corrected. Light 0 kept its green when light 1 was set to red afterwards |
 | 4, 2026-12-29: top to red, bottom to light blue, with corrected names | Passed. The user confirmed that both names match the correct locations. No keyboard command had been sent up to this point |
 | 5, 2026-12-29: Esc to red | Passed. First keyboard change: start, status, one key color, end of colors, show, all accepted. Esc turned red, the other keys kept their blue, and Esc and typing still work. Power settings and registry were unchanged |
+| 6, 2026-12-29: all keyboard to red | Passed. All 90 key lights were sent once and accepted. The user saw the whole keyboard change and the power button stay as it was |
+| 7, 2026-12-29: brightness 100%, 30%, 50% | Passed. All commands accepted, and the user confirmed that brightness works. The SDK rounds down, so the chassis was dimmed to 29% and 49% |
 
 ## Live test plan (approved, run in stages by the user)
 
