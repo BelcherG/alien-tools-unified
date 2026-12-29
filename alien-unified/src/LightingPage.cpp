@@ -23,7 +23,7 @@ LightingPage::LightingPage(const GraphicsFactories& factories, HINSTANCE instanc
     for (const auto& zone : LoadLightMap(instance).zones)
         if (zone.device == LightDevice::Keyboard && zone.name == L"F1")
             for (const BYTE light : zone.lights)
-                f1_.push_back({ zone.device, light });
+                f1_.lights.push_back({ zone.device, light });
 }
 
 bool LightingPage::Create(HWND parent) {
@@ -59,6 +59,7 @@ LRESULT LightingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case kStateMessage:
         Update();
+        UpdateIndicators();
         return 0;
     case WM_CTLCOLORSTATIC:
         SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
@@ -249,8 +250,10 @@ void LightingPage::ToggleControl() {
             return;
         }
         Log::Info(L"Lighting control enabled by the user.");
-        f1Shown_.reset();
-        f1Before_.reset();
+        for (auto* indicator : { &powerButton_, &f1_ }) {
+            indicator->shown.reset();
+            indicator->before.reset();
+        }
         session_.Start(actions_.create, window_, kStateMessage);
     }
     Update();
@@ -295,28 +298,51 @@ void LightingPage::Apply(bool brightness) {
     Update();
 }
 
-void LightingPage::ShowOnF1(std::optional<LightColor> color) {
+void LightingPage::ShowMode(std::optional<LightColor> powerButton, std::optional<LightColor> f1) {
+    powerButton_.wanted = powerButton;
+    f1_.wanted = f1;
+    UpdateIndicators();
+}
+
+void LightingPage::UpdateIndicators() {
+    if (!UpdateIndicator(powerButton_)) // One command at a time; the next state change continues with the other.
+        UpdateIndicator(f1_);
+}
+
+// Returns whether a command was sent.
+bool LightingPage::UpdateIndicator(Indicator& indicator) {
     const auto state = session_.State();
-    if (f1_.empty() || state.status != LightingState::Status::Ready || !state.available[static_cast<int>(LightDevice::Keyboard)] || state.keyboardEffect)
-        return;
-    const auto known = state.colors.find(f1_.front());
+    if (indicator.lights.empty() || state.status != LightingState::Status::Ready)
+        return false;
+    const LightDevice device = indicator.lights.front().first;
+    if (!state.available[static_cast<int>(device)] || (device == LightDevice::Keyboard && state.keyboardEffect))
+        return false;
+    const auto known = state.colors.find(indicator.lights.front());
     const auto current = known != state.colors.end() ? std::optional<LightColor>(known->second) : std::nullopt;
-    if (current && current != f1Shown_)
-        f1Before_ = current;
-    if (color) {
-        f1Shown_ = color;
+    if (!indicator.shown || (current && current != indicator.shown))
+        indicator.before = current; // Also if the user gave the light another color in the meantime.
+
+    std::optional<LightColor> color;
+    if (indicator.wanted) {
+        // An unknown color after sending means that it failed or was replaced by an effect. It is not repeated.
+        if (indicator.shown == indicator.wanted && (!current || current == indicator.wanted))
+            return false;
+        if (indicator.mustReturn && !indicator.before)
+            return false;
+        color = indicator.shown = indicator.wanted;
     } else {
-        if (f1Shown_ && current == f1Shown_)
-            color = f1Before_; // Unknown if F1 had no color from this session; then it stays as it is.
-        f1Shown_.reset();
+        if (indicator.shown && current == indicator.shown)
+            color = indicator.before;
+        indicator.shown.reset();
     }
     if (!color || current == color)
-        return;
+        return false;
     LightingCommand command;
-    command.lights = f1_;
+    command.lights = indicator.lights;
     command.color = color;
     session_.Send(std::move(command));
     Update();
+    return true;
 }
 
 void LightingPage::DrawSwatch(const DRAWITEMSTRUCT& item) const {

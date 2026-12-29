@@ -2,7 +2,7 @@
 
 Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AMD. Based on review of the AlienFan SDK, the Linux [kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) and driver, and tests with fake firmware.
 
-**Status: tested with simulated firmware only. No cooling command has been sent to the laptop.** Default builds do not contain the code that can send one. `-p:LiveCooling=1` includes it.
+**Status: tested with simulated firmware. On the laptop, only stage 1 of the live test was done: reading the mode and the G-Mode status. No cooling command has been sent to it.** Default builds do not contain the code that can send one. `-p:LiveCooling=1` includes it.
 
 ## Result
 
@@ -49,13 +49,24 @@ Scope: every way AlienTools Unified can change cooling on an Alienware m16 R1 AM
 | Crash | The mode stays; see above |
 | `alienfan-gui.exe`, `alienrgb-gui.exe` or `AWCC.exe` is running | Cooling control does not start |
 
-## F1 color
+## Mode lights
 
-Off until the user turns it on, and off again at each start. It sends only the color of the F1 key, through the lighting filter, while lighting control is on and no keyboard effect from this application is running. A color is sent only when it changes. Turning the option off returns F1 to its earlier color from the same session, if there was one.
+Off until the user turns them on, and off again at each start. They need lighting control and use the lighting filter. A color is sent only when it changes.
+
+- **Power button:** the color of the current mode. It goes through the chassis slot that is not saved. The SDK's own way, `SetPowerAction`, rewrites six stored blocks for every change, so it stays refused.
+- **F1:** white while G-Mode is on, then its earlier color again. Colors cannot be read, so F1 is left alone until the user has applied a color to it in the same session, and while a keyboard effect is running.
+- The power button's original color is unknown, so the application cannot restore it. After closing, it keeps the last color until the controller shows its own again. If the application is closed while G-Mode is on, F1 stays white.
 
 ## Not known
 
-- Whether the G-Mode status can be read on this laptop. The Linux driver has G-Mode switched off for the AMD model, and the firmware does not list the G-Mode profile (AB). Windows lists the method, which does not prove that it works.
+- Whether the power button accepts a color through this slot. Its light may be reserved for the stored power animations.
+- Whether the G-Mode status is correct. The live test read "off" without an error. The Linux driver has G-Mode switched off for the AMD model, and the firmware does not list the G-Mode profile (AB). Windows lists the method, which does not prove that it works.
 - What the mode reads while G-Mode is on, and what the performance key does.
 - Whether the laptop keeps a mode after a restart.
 - What each mode does to fan speeds and power limits.
+
+## Live test log
+
+| Stage | Result |
+|---|---|
+| 1, 2026-12-29: reads only | Passed. Mode Balanced, G-Mode off. No command sent. Power settings and registry unchanged |

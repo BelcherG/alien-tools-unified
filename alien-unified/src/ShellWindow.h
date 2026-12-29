@@ -37,7 +37,7 @@ private:
     bool CreateLightingPage();
     bool CreateCoolingPage();
     void RestartAsAdministrator();
-    void ShowModeOnF1();
+    void ShowModeOnLights();
     void ShowControlStatus();
     void StartMonitoring();
     void ShowSnapshot();

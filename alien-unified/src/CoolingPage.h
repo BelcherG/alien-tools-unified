@@ -5,7 +5,7 @@
 #include "HardwareReader.h"
 #include "ThermalSession.h"
 
-// The color that stands for a thermal mode on the F1 key.
+// The color that stands for a thermal mode on the power button.
 struct ModeColor {
     COLORREF color;
     const wchar_t* name;
@@ -21,7 +21,7 @@ public:
         std::function<std::wstring()> blocked;                      // Why control cannot start now, or an empty string.
         std::function<void()> controlChanged;                       // Cooling control went on or off.
         std::function<void()> restartAsAdministrator;
-        std::function<void()> keyColorChanged; // The user turned the F1 color on or off.
+        std::function<void()> modeLightsChanged; // The user turned the mode lights on or off.
     };
 
     CoolingPage(HINSTANCE instance, Actions actions) : instance_(instance), actions_(std::move(actions)) {}
@@ -34,7 +34,7 @@ public:
     void Refresh() { InvalidateRect(window_, nullptr, TRUE); } // System colors changed.
     void SetSnapshot(const HardwareSnapshot& snapshot);
     bool ControlActive() const { return session_.Active(); }
-    bool ShowModeOnKey() const;
+    bool ShowModeOnLights() const;
     std::optional<int> DisplayedMode() const; // Includes G-Mode. Empty if unknown.
     void Stop(DWORD timeoutMs = 5000); // Returns to the earlier mode, unless the user chose to keep the new one.
 

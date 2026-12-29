@@ -6,9 +6,9 @@ A single Windows application for Alienware lighting, cooling and profiles, built
 
 Monitoring reads the hardware but cannot change it (see the [audit](docs/hardware-safety-audit.md)). Temperatures and fan speeds need administrator rights: use **Restart as administrator** on the Cooling page. Profiles is a placeholder.
 
-The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because this has only been tested with simulated hardware. G-Mode is only shown; it is switched with its key on the keyboard. An option shows the current mode as the color of the F1 key:
+The Cooling page shows the thermal mode and readings. Normal builds cannot change the mode yet, because this has only been tested with simulated hardware. G-Mode is only shown; it is switched with its key on the keyboard. An option shows the current mode as the color of the power button, and turns F1 white while G-Mode is on:
 
-| Mode | F1 |
+| Mode | Power button |
 |---|---|
 | Quiet | Blue |
 | Cool | Cyan |

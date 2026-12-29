@@ -124,9 +124,10 @@ void TestFilter(const LightMap& map) {
         for (BYTE action = 0; action < 9; ++action)
             saved |= AllowedC({ 0, 3, 0x21, 0, action, static_cast<BYTE>(slot >> 8), static_cast<BYTE>(slot) });
     Check(!saved, "chassis: all 65,535 saved slots are refused");
-    Check(AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 3, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 4 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 0, 4 })
+    Check(AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 3, 0, 1, 2 }) && AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 4 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 4, 1 })
+        && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 2, 0, 4 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 3 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 1, 5 })
         && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 2, 1, 1 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 0 }) && !AllowedC({ 0, 3, 0x27, 1, 2, 3, 0, 200 }),
-        "chassis: the power button, repeated lights and wrong counts are refused");
+        "chassis: a color for the power button only alone; other lights, repeated lights and wrong counts are refused");
     Check(AllowedC({ 0, 3, 0x26, 100, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x26, 101, 0, 1, 2 }) && !AllowedC({ 0, 3, 0x26, 50, 0, 1, 4 }), "chassis: brightness limits");
     Check(!AllowedC({ 1, 3, 0x27, 1, 2, 3, 0, 1, 0 }) && !IsAllowedLightingReport(LightDevice::Chassis, Bytes{ 0, 3, 0x21 }) && !IsAllowedLightingReport(LightDevice::Keyboard, Bytes{}),
         "a wrong report ID or length is refused");
@@ -233,9 +234,18 @@ void TestLive(const LightMap& map) {
             exact &= live->SetBrightness(LightDevice::Chassis, percent) && g_hidWrites.sent[0].bytes[3] == 100 - percent;
         }
         Check(exact, "every chassis brightness is exact");
-        g_hidWrites.sent.clear();
+    }
+    Reset();
+    {
+        const auto live = CreateLiveLighting();
+        live->Open();
         const BYTE powerButton[] = { 4 };
-        Check(!live->SetColor(LightDevice::Chassis, powerButton, { 1, 1, 1 }) && !live->Error().empty(), "the power button is refused");
+        Check(live->SetColor(LightDevice::Chassis, powerButton, { 1, 2, 3 }) && OnlyAllowed() && g_hidWrites.sent.size() == 4
+            && Sent(0, { 0, 3, 0x21, 0, 4, 0xff, 0xff }) && Sent(1, { 0, 3, 0x21, 0, 1, 0xff, 0xff }) && Sent(2, { 0, 3, 0x27, 1, 2, 3, 0, 1, 4 }) && Sent(3, { 0, 3, 0x21, 0, 3, 0xff, 0xff }),
+            "the power button gets a color only through the slot that is not saved");
+        Print("power button:");
+        const BYTE mixed[] = { 0, 4 };
+        Check(!live->SetColor(LightDevice::Chassis, mixed, { 1, 1, 1 }) && live->Error().find(L"safety filter") != std::wstring::npos, "the power button is refused together with other lights");
         const auto count = g_hidWrites.sent.size();
         Check(!live->SetColor(LightDevice::Chassis, kChassisIds, { 1, 1, 1 }) && g_hidWrites.sent.size() == count && !live->Available(LightDevice::Chassis)
             && live->Available(LightDevice::Keyboard), "after a failure that device gets nothing more");

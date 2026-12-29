@@ -7,7 +7,7 @@
 namespace {
 
 constexpr size_t kChassisReport = 34, kKeyboardReport = 64;
-constexpr int kChassisLights = 3; // 0, 1 and 2. Light 4 is the power button.
+constexpr int kChassisLights = 3; // 0, 1 and 2. The power button is separate.
 
 bool StartsWith(std::span<const BYTE> report, std::initializer_list<BYTE> bytes) {
     return std::equal(bytes.begin(), bytes.end(), report.begin());
@@ -62,7 +62,7 @@ bool Chassis(std::span<const BYTE> r) {
     case 0x26: // Dimming, 0 to 100 percent.
         return r[3] <= 100 && r[4] == 0 && ChassisLights(r, 5);
     case 0x27: // One color for some lights.
-        return r[6] == 0 && ChassisLights(r, 7);
+        return r[6] == 0 && (ChassisLights(r, 7) || (r[7] == 1 && r[8] == kPowerButtonLight && ZeroFrom(r, 9)));
     }
     return false;
 }

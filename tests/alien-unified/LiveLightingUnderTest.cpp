@@ -63,7 +63,7 @@ bool TryForbiddenLighting() {
     run(LightDevice::Chassis, [&](Functions& sdk) { std::vector<Afx_lightblock> lights{ { 0, { red } } }; sdk.SetMultiAction(&lights, true); });
     run(LightDevice::Chassis, [&](Functions& sdk) { Afx_lightblock light{ 4, { power, power } }; sdk.SetPowerAction(&light); });
     run(LightDevice::Chassis, [&](Functions& sdk) { Afx_lightblock light{ 4, { power, power } }; sdk.SetAction(&light); });
-    run(LightDevice::Chassis, [&](Functions& sdk) { sdk.SetColor(4, red); });
+    run(LightDevice::Chassis, [&](Functions& sdk) { sdk.SetColor(5, red); });
     run(LightDevice::Chassis, [&](Functions& sdk) { Afx_lightblock light{ 0, { pulse, red } }; sdk.SetAction(&light); });
     run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(5, 1, 1, 5, 0xff0000, 0xff00); });
     run(LightDevice::Keyboard, [&](Functions& sdk) { sdk.SetGlobalEffects(3, 1, 1, 200, 0, 0); });

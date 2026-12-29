@@ -300,7 +300,7 @@ bool ShellWindow::CreateCoolingPage() {
     actions.blocked = [] { return std::wstring(); };
     actions.controlChanged = [this] { ShowControlStatus(); };
     actions.restartAsAdministrator = [this] { RestartAsAdministrator(); };
-    actions.keyColorChanged = [this] { ShowModeOnF1(); };
+    actions.modeLightsChanged = [this] { ShowModeOnLights(); };
     if (simulation_) {
         actions.create = [scenario = ThermalScenario(*simulation_)] { return CreateSimulatedThermal(scenario); };
     } else {
@@ -314,15 +314,17 @@ bool ShellWindow::CreateCoolingPage() {
 }
 
 // Only after the user asked for it on the Cooling page.
-void ShellWindow::ShowModeOnF1() {
+void ShellWindow::ShowModeOnLights() {
     const auto mode = cooling_->DisplayedMode();
     modeSeen_ |= mode.has_value();
-    std::optional<LightColor> color;
-    if (cooling_->ShowModeOnKey() && modeSeen_) { // White if the mode can no longer be read.
+    std::optional<LightColor> powerButton, f1;
+    if (cooling_->ShowModeOnLights() && modeSeen_) { // White if the mode can no longer be read.
         const COLORREF c = ColorOfMode(mode.value_or(-1)).color;
-        color = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
+        powerButton = LightColor{ GetRValue(c), GetGValue(c), GetBValue(c) };
+        if (mode == kGMode)
+            f1 = LightColor{ 255, 255, 255 };
     }
-    lighting_->ShowOnF1(color);
+    lighting_->ShowMode(powerButton, f1);
 }
 
 void ShellWindow::RestartAsAdministrator() {
@@ -482,7 +484,7 @@ void ShellWindow::ShowSnapshot() {
     const HardwareSnapshot snapshot = monitor_.Latest();
     panels_[static_cast<int>(Page::Dashboard)]->SetContent(DashboardContent(snapshot));
     cooling_->SetSnapshot(snapshot);
-    ShowModeOnF1();
+    ShowModeOnLights();
     if (page_ == Page::Settings) // Turning redraw back on would also make a hidden control visible.
         ShowReport(snapshot);
 }

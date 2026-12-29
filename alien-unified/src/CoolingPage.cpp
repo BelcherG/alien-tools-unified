@@ -64,7 +64,7 @@ LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (const auto mode = session_.State().mode)
             snapshot_.thermalMode = mode; // Newer than the last poll.
         Update();
-        actions_.keyColorChanged();
+        actions_.modeLightsChanged();
         return 0;
     case WM_CTLCOLORSTATIC:
         SetTextColor(reinterpret_cast<HDC>(wParam), GetSysColor(COLOR_WINDOWTEXT));
@@ -77,10 +77,10 @@ LRESULT CoolingPage::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         case IDC_COOLING_ENABLE: ToggleControl(); return 0;
         case IDC_COOLING_APPLY: Apply(); return 0;
         case IDC_COOLING_ADMIN: actions_.restartAsAdministrator(); return 0;
-        case IDC_COOLING_KEYCOLOR:
-            Log::Info(ShowModeOnKey() ? L"F1 shows the thermal mode: on." : L"F1 shows the thermal mode: off.");
+        case IDC_COOLING_LIGHTS:
+            Log::Info(ShowModeOnLights() ? L"Lights show the thermal mode: on." : L"Lights show the thermal mode: off.");
             Update();
-            actions_.keyColorChanged();
+            actions_.modeLightsChanged();
             return 0;
         }
         break;
@@ -107,8 +107,8 @@ bool CoolingPage::CreateControls() {
         && add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, IDC_COOLING_MODE)
         && add(WC_BUTTONW, L"&Apply mode", button, IDC_COOLING_APPLY)
         && add(WC_BUTTONW, L"&Keep this mode after closing", checkbox, IDC_COOLING_KEEP)
-        && add(WC_BUTTONW, L"Show the mode as the color of the &F1 key", checkbox, IDC_COOLING_KEYCOLOR)
-        && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_KEYNOTE)
+        && add(WC_BUTTONW, L"Show the mode on the po&wer button, and turn F1 white in G-Mode", checkbox, IDC_COOLING_LIGHTS)
+        && add(WC_STATICW, L"", SS_LEFT | SS_NOPREFIX, IDC_COOLING_LIGHTSNOTE)
         && add(WC_BUTTONW, L"&Restart as administrator", button, IDC_COOLING_ADMIN)))
         return false;
     Button_SetElevationRequiredState(Item(IDC_COOLING_ADMIN), TRUE);
@@ -146,15 +146,15 @@ void CoolingPage::Layout() {
     y += row + gap;
     place(IDC_COOLING_KEEP, 0, y, width, scale(24));
     y += scale(24) + gap;
-    place(IDC_COOLING_KEYCOLOR, 0, y, width, scale(24));
+    place(IDC_COOLING_LIGHTS, 0, y, width, scale(24));
     y += scale(26);
-    place(IDC_COOLING_KEYNOTE, scale(18), y, width - scale(18), scale(36));
-    y += scale(36) + gap;
+    place(IDC_COOLING_LIGHTSNOTE, scale(18), y, width - scale(18), scale(54));
+    y += scale(54) + gap;
     place(IDC_COOLING_ADMIN, 0, y, scale(210), row);
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
-bool CoolingPage::ShowModeOnKey() const { return Button_GetCheck(Item(IDC_COOLING_KEYCOLOR)) == BST_CHECKED; }
+bool CoolingPage::ShowModeOnLights() const { return Button_GetCheck(Item(IDC_COOLING_LIGHTS)) == BST_CHECKED; }
 
 std::optional<int> CoolingPage::DisplayedMode() const {
     const ThermalState state = session_.State();
@@ -216,9 +216,9 @@ void CoolingPage::Update() {
         ::SetFocus(Item(IDC_COOLING_ENABLE));
     EnableWindow(Item(IDC_COOLING_APPLY), ready);
     EnableWindow(Item(IDC_COOLING_KEEP), actions_.create != nullptr);
-    EnableWindow(Item(IDC_COOLING_KEYCOLOR), actions_.create != nullptr);
-    setText(IDC_COOLING_KEYNOTE, (ShowModeOnKey() && mode ? std::format(L"Now: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
-        + L"Works while lighting control is on and no keyboard effect is running.");
+    EnableWindow(Item(IDC_COOLING_LIGHTS), actions_.create != nullptr);
+    setText(IDC_COOLING_LIGHTSNOTE, (ShowModeOnLights() && mode ? std::format(L"Power button: {} for {}. ", ColorOfMode(*mode).name, ThermalModeName(*mode)) : std::wstring())
+        + L"Needs lighting control. F1 turns white only after you apply a color to it on the Lighting page, so that it can return to that color.");
     EnableWindow(Item(IDC_COOLING_ADMIN), snapshot_.status == MonitorStatus::NeedsAdministrator);
 }
 

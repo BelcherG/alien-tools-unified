@@ -17,7 +17,7 @@ Scope: every way AlienTools Unified can change lighting on an Alienware m16 R1 A
 | Keyboard | `0D62:D2B0`, SDK API v5 | 90 key lights from `devices.csv` |
 | Chassis | `187C:0551`, SDK API v4 | 0 Rear Stadium Top, 1 Rear Stadium Bottom, 2 Rear Alienhead |
 
-Chassis light 4, the power button, is left out. The upstream file names lights 0 and 1 the other way round; the names here follow the live test.
+Chassis light 4, the power button, is not on the Lighting page. It can only show the thermal mode, if the user turns that on (see the [cooling safety audit](cooling-safety-audit.md)); this has not been tested on the laptop. The upstream file names lights 0 and 1 the other way round; the names here follow the live test.
 
 ## Commands
 
@@ -26,7 +26,7 @@ Chassis light 4, the power button, is left out. The upstream file names lights 0
 | Device | Bytes | Purpose |
 |---|---|---|
 | Chassis | `03 21 00 04/01/03 FF FF` | Clear, start and play on slot 0xFFFF. OpenRGB calls it "Non-saved animation slot" |
-| Chassis | `03 27` | One color for a list of lights. OpenRGB notes that it causes a color flash |
+| Chassis | `03 27` | One color for a list of lights, or for the power button alone. OpenRGB notes that it causes a color flash |
 | Chassis | `03 26` | Dimming, 0 to 100% |
 | Chassis | `03 23` | Zone for the effect steps that follow |
 | Chassis | `03 24` | Up to 3 effect steps: pulse or morph, 500 to 5000 ms, tempo 250 for pulse and 15 for fades (OpenRGB's highest and lowest) |
@@ -43,7 +43,7 @@ The filter checks the whole report: length, light IDs, counts, value ranges, and
 | Bytes | Reason |
 |---|---|
 | Chassis `03 21` with actions 2, 5, 6, 7, or any slot other than 0xFFFF | Saves an animation in the controller, or selects a saved one as default or startup |
-| Chassis `03 22` | Power button and power states |
+| Chassis `03 22` | Stored power button colors and power states |
 | Chassis `03 FF` | Erases the controller's flash memory, according to OpenRGB |
 | Effects with other values than those above | Unknown |
 | Anything else | Unknown |

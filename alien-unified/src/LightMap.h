@@ -8,6 +8,7 @@
 // The two lighting controllers of the Alienware m16 R1 AMD. No other device can be changed.
 enum class LightDevice { Keyboard, Chassis };
 inline constexpr int kLightDeviceCount = 2;
+inline constexpr BYTE kPowerButtonLight = 4; // On the chassis. Only used to show the thermal mode; not on the map.
 
 struct LightDeviceId {
     WORD vendor, product;
