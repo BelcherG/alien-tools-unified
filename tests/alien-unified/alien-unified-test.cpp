@@ -110,8 +110,10 @@ void TestLiveReader() {
     Check(s.temperatures.size() == 2 && s.temperatures[0].celsius == 61 && s.temperatures[1].celsius == 52, "temperatures are read");
     Check(s.fans.size() == 4 && s.fans[2].name == L"CPU fan 2" && s.fans[2].rpm == 0 && s.fans[3].name == L"GPU fan 2" && s.fans[0].name == L"CPU fan" && s.fans[0].rpm == 2300 && s.fans[1].name == L"GPU fan" && s.fans[1].rpm == 2100,
         "fan speeds are read and named");
-    Check(s.fans[0].maxRpm == 5300 && s.fans[1].maxRpm == 5100 && !s.fans[2].maxRpm && FanSpeedText(s.fans[0]) == L"2300 of 5300 RPM" && FanSpeedText(s.fans[2]) == L"0 RPM",
-        "maximum fan speeds are read, and left out if the firmware gives none");
+    Check(s.fans[0].maxRpm == 5300 && s.fans[1].maxRpm == 5100 && !s.fans[2].maxRpm && Has(BuildReport(s), L"maximum stated by the firmware: 5300 RPM") && Has(BuildReport(s), L"maximum stated by the firmware: --"),
+        "stated maximum fan speeds are read, and unknown if the firmware gives none");
+    s.fans[0].highestRpm = 4700;
+    Check(FanSpeedText(s.fans[0]) == L"2300 RPM (highest 4700)" && FanSpeedText(s.fans[2]) == L"0 RPM", "the highest measured speed is shown once there is one");
     Check(count_if(g_firmware.calls.begin(), g_firmware.calls.end(), [](const auto& c) { return c.method == L"Thermal_Information" && (c.args & 0xff) == 9; }) == 4,
         "each maximum is read once");
     Check(s.thermalMode == 0xa0 && s.thermalModes == vector<int>({ 0, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4 }), "thermal modes are read");
@@ -227,6 +229,7 @@ void TestMonitor() {
     Sleep(400);
     auto s = monitor.Latest();
     Check(s.status == MonitorStatus::Monitoring && s.polling.polls > 3 && s.polling.lastSuccess, "polls repeatedly");
+    Check(s.fans[0].highestRpm > 2100 && s.fans[0].highestRpm >= s.fans[0].rpm.value_or(0) && !s.fans[2].highestRpm, "the highest fan speed is kept");
     monitor.Stop();
     const auto stopped = monitor.Latest().polling.polls;
     Sleep(100);

@@ -81,5 +81,6 @@ Off until the user turns them on; the choice is remembered. They need lighting c
 | 6, 2026-12-29: F1 over Rainbow | The keyboard animation froze. F1 was removed. The power button works as wanted |
 | 7, 2026-12-29: last lighting at startup | Brightness, Rainbow on the keyboard and the chassis, and the power button's color were applied. All commands were accepted |
 | 8, 2026-12-29: final build | Fn+F1 switched Performance on for 25 seconds and back. The keyboard received nothing and Rainbow kept running. The user felt that the fans do not reach their maximum in Performance: the firmware sets their speed by temperature |
+| 9, 2026-12-29: Performance under load | At 89 °C (CPU) and 70 °C (GPU), all four fans ran, at 4688 to 6993 RPM, above the maximum that the firmware states. Cooling control turned on again by itself at startup as administrator, and as a standard user the application said why it did not |
 
-Not yet tested on the laptop: closing the application, or shutting down, while in Performance; and turning cooling control on again at startup.
+Not yet tested on the laptop: closing the application, or shutting down, while in Performance.

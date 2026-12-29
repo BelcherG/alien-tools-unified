@@ -89,6 +89,8 @@ DWORD WINAPI Monitor::Run(void* parameter) {
             while (WaitForSingleObject(shared.stop, wait) == WAIT_TIMEOUT) {
                 auto& polling = snapshot.polling;
                 const bool ok = reader->Poll(snapshot);
+                for (auto& fan : snapshot.fans)
+                    fan.highestRpm = (std::max)(fan.highestRpm, fan.rpm.value_or(0));
                 ++polling.polls;
                 if (ok) {
                     SYSTEMTIME now{};
@@ -109,6 +111,8 @@ DWORD WINAPI Monitor::Run(void* parameter) {
                 snapshot.status = status;
                 shared.Publish(snapshot);
             }
+            for (const auto& fan : snapshot.fans)
+                Log::Info(std::format(L"Highest measured speed of {}: {} RPM.", fan.name, fan.highestRpm));
             return 0;
         }
     } catch (const std::exception& error) {

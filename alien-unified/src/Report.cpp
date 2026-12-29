@@ -36,7 +36,7 @@ Tile FanTile(const HardwareSnapshot& s, const wchar_t* name) {
 } // namespace
 
 std::wstring FanSpeedText(const FanSensor& fan) {
-    return fan.maxRpm ? std::format(L"{} of {} RPM", fan.rpm ? std::to_wstring(*fan.rpm) : L"--", *fan.maxRpm) : Value(fan.rpm, L" RPM");
+    return Value(fan.rpm, L" RPM") + (fan.highestRpm ? std::format(L" (highest {})", fan.highestRpm) : std::wstring());
 }
 
 std::wstring StatusText(MonitorStatus status) {
@@ -127,7 +127,7 @@ std::wstring BuildReport(const HardwareSnapshot& s, bool lightingControl, bool c
 
     section(L"FAN SENSORS (WMI)");
     for (const auto& f : s.fans)
-        line(std::format(L"  0x{:02X}  {}  {}  paired sensor 0x{:02X}", f.id, f.name, FanSpeedText(f), f.temperatureSensorId));
+        line(std::format(L"  0x{:02X}  {}  {}  maximum stated by the firmware: {}  paired sensor 0x{:02X}", f.id, f.name, FanSpeedText(f), Value(f.maxRpm, L" RPM"), f.temperatureSensorId));
     if (s.fans.empty())
         line(L"  None available");
 

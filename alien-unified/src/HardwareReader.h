@@ -30,7 +30,8 @@ struct FanSensor {
     int temperatureSensorId = 0; // Sensor the firmware pairs with this fan.
     std::wstring name;
     std::optional<int> rpm;
-    std::optional<int> maxRpm; // As the firmware states it; read once.
+    std::optional<int> maxRpm; // As the firmware states it; read once. The m16 R1 AMD runs its fans well above it.
+    int highestRpm = 0;        // Measured since monitoring started.
 };
 
 struct RgbController {

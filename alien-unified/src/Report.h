@@ -4,7 +4,7 @@
 
 // Turns a snapshot into text for the Dashboard and the diagnostic report.
 
-std::wstring FanSpeedText(const FanSensor& fan); // With the maximum, if it is known.
+std::wstring FanSpeedText(const FanSensor& fan); // With the highest measured speed.
 std::wstring StatusText(MonitorStatus status);
 std::wstring ThermalModeName(int code);
 CanvasContent DashboardContent(const HardwareSnapshot& snapshot);

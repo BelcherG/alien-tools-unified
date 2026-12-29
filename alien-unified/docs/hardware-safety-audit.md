@@ -38,7 +38,7 @@ The computer model comes from `GetSystemFirmwareTable`, which returns the copy o
 | `Thermal_Information` | 0x04 | Temperature | Every poll, per sensor |
 | `Thermal_Information` | 0x05 | Fan RPM | Every poll, per fan |
 | `Thermal_Information` | 0x0B | Current thermal mode | Every poll |
-| `Thermal_Information` | 0x09 | Maximum fan RPM | Once per fan |
+| `Thermal_Information` | 0x09 | Maximum fan RPM, as stated by the firmware | Once per fan |
 
 The [Linux kernel documentation](https://docs.kernel.org/wmi/devices/alienware-wmi.html) independently describes all seven as reads. The [kernel driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/dell/alienware-wmi-wmax.c) uses this interface for temperatures, fans and thermal modes, and lists "Alienware m16 R1 AMD" by name.
 
@@ -101,7 +101,7 @@ Alienware m16 R1 AMD, 2026-12-29, Release build with live access.
 - The active power plan, processor power settings (including CPU boost), AlienTools registry keys and compatibility settings were unchanged after every stage.
 - The user confirmed that the lighting did not change and the system was stable.
 - The firmware lists four fans (0x32, 0x33, 0x35, 0x37) and each of its two sensors twice. Fans 0x35 and 0x37 read 0 RPM throughout.
-- Maximum fan speeds, read once on 2026-12-29 in a test build, then approved by the user for normal builds: 0x32 3800, 0x33 4030, 0x35 4915 and 0x37 4536 RPM. These are the firmware's own figures; no published figures for this model were found to compare them with. Speeds under sustained load have not been recorded.
+- Maximum fan speeds, read once on 2026-12-29 in a test build, then approved by the user for normal builds: 0x32 3800, 0x33 4030, 0x35 4915 and 0x37 4536 RPM. These are the firmware's own figures; no published figures for this model were found to compare them with. **They are not the real limits.** In Performance with the CPU at 89 °C and the GPU at 70 °C, the user saw 4688, 4888, 6993 and 5635 RPM, 21 to 42% above them. The application therefore shows the highest measured speed instead, and the firmware's figure only in the diagnostic report.
 - According to the user, the laptop has five fans, one of them for the memory. The firmware lists four, so the fifth cannot be monitored through this interface.
 
 **Not tested:** heavy load, sleep and wake (skipped by the user), a run of 30 minutes or more, and comparison with another monitor. The sensor list and fan names were corrected after this test; that change has been tested with fake firmware only.
