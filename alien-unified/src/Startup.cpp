@@ -5,6 +5,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <taskschd.h>
+#include <wtsapi32.h>
 #include <wrl/client.h>
 
 #include <format>
@@ -18,6 +19,7 @@
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "wtsapi32.lib")
 
 using Microsoft::WRL::ComPtr;
 
@@ -83,6 +85,31 @@ std::wstring UserSid() {
     return result;
 }
 
+// The user who is signed in. The installer can run as another administrator.
+std::wstring SessionUserSid() {
+    const auto query = [](WTS_INFO_CLASS what) {
+        LPWSTR text = nullptr;
+        DWORD bytes = 0;
+        std::wstring result;
+        if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, what, &text, &bytes)) {
+            result = text;
+            WTSFreeMemory(text);
+        }
+        return result;
+    };
+    const auto account = query(WTSDomainName) + L"\\" + query(WTSUserName);
+    BYTE sid[SECURITY_MAX_SID_SIZE]{};
+    DWORD sidSize = sizeof(sid), domainSize = 256;
+    wchar_t domain[256]{};
+    SID_NAME_USE type{};
+    LPWSTR text = nullptr;
+    if (!LookupAccountNameW(nullptr, account.c_str(), sid, &sidSize, domain, &domainSize, &type) || !ConvertSidToStringSidW(sid, &text))
+        return UserSid();
+    const std::wstring result = text;
+    LocalFree(text);
+    return result;
+}
+
 bool ValidSid(const std::wstring& text) {
     PSID sid = nullptr;
     if (!ConvertStringSidToSidW(text.c_str(), &sid))
@@ -140,6 +167,8 @@ HRESULT TurnOff() {
         hr = folder->DeleteTask(_bstr_t(kTaskName), 0);
     if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
         return hr;
+    if (Installed())
+        return S_OK; // The installer's uninstaller removes the program.
     // Fails while the copy is running. The Settings page then says that it is still there.
     if (const auto copy = CopyPath(); !copy.empty() && DeleteFileW(copy.c_str()))
         RemoveDirectoryW(CopyFolder().c_str()); // Only if it is empty.
@@ -163,6 +192,8 @@ std::wstring Escape(const std::wstring& text) {
 }
 
 } // namespace
+
+bool Installed() { return Exists(CopyFolder() + L"\\unins000.exe"); }
 
 std::wstring CopyFolder() {
     std::wstring result;
@@ -203,6 +234,7 @@ State Read() {
         && SUCCEEDED(task->get_Enabled(&enabled)) && enabled == VARIANT_TRUE;
     const auto copy = CopyPath(), self = ThisProgram();
     state.copyExists = !copy.empty() && Exists(copy);
+    state.installed = Installed();
     if (state.copyExists) {
         state.copyIsSame = !_wcsicmp(copy.c_str(), self.c_str());
         if (!state.copyIsSame) {
@@ -254,7 +286,7 @@ std::optional<int> RunHelper() {
         return std::nullopt;
     if (*action != L"on" && *action != L"off")
         return E_INVALIDARG;
-    return Apply(*action == L"on", CommandLine::Value(L"--user=").value_or(L""));
+    return Apply(*action == L"on", CommandLine::Value(L"--user=").value_or(SessionUserSid()));
 }
 
 } // namespace Startup

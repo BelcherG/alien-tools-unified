@@ -28,6 +28,22 @@ G-Mode is left out: on this laptop it has a [lower power limit than Performance]
 
 To try the Dashboard, Lighting and Cooling pages without hardware, start the application with `--simulate`. Other scenarios: `--simulate=partial`, `=fail`, `=denied` and `=unsupported`.
 
+## Installing
+
+Run `AlienToolsUnified-Setup-<version>.exe`. Windows asks for permission once. There is nothing else to install: the application uses only what is part of Windows, plus the NVIDIA driver for graphics power.
+
+- **Not signed:** Windows SmartScreen may warn about a downloaded copy. **More info**, then **Run anyway** continues.
+- **Only for the Alienware m16 R1 AMD.** On other models, Setup warns first. A silent installation stops there.
+- **What it adds:** `C:\Program Files\AlienTools Unified`, a Start menu shortcut and an entry under installed apps. **Start with Windows, as administrator** is optional.
+- **Updating:** run the newer Setup. It closes the running application, which returns to the earlier thermal mode, and keeps the settings.
+- **Uninstalling:** use installed apps in Windows. It also removes the scheduled task, and asks whether to delete the settings.
+
+To build the installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`), then run this in the repository folder. The result is in `x64\installer`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File alien-unified\installer\build-installer.ps1
+```
+
 ## Notification area and startup
 
 Closing the window leaves the application running, with an icon in the notification area. Its menu opens the window, changes the thermal mode while cooling control is on, and exits. While the window is hidden, readings are taken every 10 seconds instead of every 2.
@@ -39,8 +55,8 @@ Closing the window leaves the application running, with an icon in the notificat
 
 - **Why a task:** a Windows service cannot show a window or icon, or receive Fn+F1.
 - **Why a copy:** the task gives administrator rights without asking. In an ordinary folder, any program could replace the exe and get those rights too. Only administrators can change the copy or the task.
-- **After building a new version:** exit the running copy, start the new build and press **Update installed copy**.
-- **Turning it off** removes the task, and the copy unless it is running.
+- **After building a new version:** exit the running copy, start the new build and press **Update installed copy**. Or run the new Setup.
+- **Turning it off** removes the task, and the copy unless it is running or Setup installed it.
 
 ## Appearance
 
@@ -110,6 +126,8 @@ The choices are in `%LOCALAPPDATA%\AlienToolsUnified\appearance.ini`.
 | `src/PowerRecord.*` | What was measured in each thermal mode |
 | `src/Report.*` | Dashboard text and diagnostic report |
 | `src/Log.*` | Diagnostic log |
+| `installer/alien-unified.iss` | Installer (Inno Setup) |
+| `installer/build-installer.ps1` | Builds the application and the installer |
 | `../Common/CustomMutex.*` | Upstream lock, compiled by reference |
 
 The last lighting is in `%LOCALAPPDATA%\AlienToolsUnified\lighting.txt`; deleting the file forgets it. With `--simulate`, a separate file is used.
@@ -118,7 +136,7 @@ The log is `%LOCALAPPDATA%\AlienToolsUnified\logs\alien-unified.log`. At startup
 
 ## Building
 
-Requires Visual Studio 2026 with toolset v145 and a Windows 10/11 SDK. No other packages.
+Requires Visual Studio 2026 with toolset v145 and a Windows 10/11 SDK. No other packages; the installer also needs Inno Setup 6.
 
 ```powershell
 $repo = 'D:\Tools\Projects\alien-tools-unified'

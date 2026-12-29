@@ -660,13 +660,14 @@ void ShellWindow::ShowStartup() {
     SetWindowTextW(startupNote_, (state.on && !state.copyExists ? L"The copy that Windows should start is missing. Press Update installed copy."
         : outdated ? L"Windows starts the copy in " + folder + L". It is a different version from this one."
         : state.on ? L"When you sign in, Windows starts the copy in " + folder + L", with only its icon showing."
+        : state.installed ? std::wstring(L"Off. Windows asks for permission when you turn it on.")
         : state.copyExists ? L"Off. The copy in " + folder + L" is still there, because it was in use. You can delete it."
         : L"Off. Turning it on puts a copy in " + folder + L", where other programs cannot change it. Windows asks for permission.").c_str());
 }
 
 void ShellWindow::ChangeStartup(bool on) {
     if (simulation_) {
-        startupState_ = { on, on, on };
+        startupState_ = { on, on, on, false };
     } else if (const auto error = Startup::Change(window_, on); !error.empty()) {
         MessageBoxW(window_, error.c_str(), L"AlienTools Unified", MB_OK | MB_ICONWARNING);
     }
