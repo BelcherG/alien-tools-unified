@@ -1,5 +1,7 @@
 # Alien Tools
 
+> **This fork adds [AlienTools Unified](/alien-unified/README.md)**, one application for the lighting and cooling of the Alienware m16 R1 AMD. [Download it here](https://github.com/BelcherG/alien-tools-unified/releases). The rest of this page is about the original AlienTools by T-Troll.
+
 AWCC is not needed anymore - here are light weighted tools for Alienware systems lights, fans, power profile control:
 - [AlienRGB Control](/Doc/alienrgb-gui.md) - AWCC alternative in 500kb. You can control your system lights (including hardware and software effects such as system parameters monitoring, ambient lights, sound haptic), fans, temperatures, power settings, and a lot more.
 - [Alien Monitor](/Doc/alien-mon.md) - System monitoring tool - you can check system health and put important parameters into tray.
